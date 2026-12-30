@@ -5,7 +5,7 @@ function versionStamp(){return 'الإصدار '+String(APP_VERSION).replace(/\d
 function versionFooterHTML(){return `<footer class="versionFooter">${versionStamp()}</footer>`}
 
 /* ---------- تحديث التطبيق إلى أحدث إصدار ---------- */
-const APP_BUILD=19; // رقم البناء الداخلي: يجب أن يطابق ?v= في index.html ونسخة عامل الخدمة، ويُرفع مع كل نشر
+const APP_BUILD=20; // رقم البناء الداخلي: يجب أن يطابق ?v= في index.html ونسخة عامل الخدمة، ويُرفع مع كل نشر
 const APP_UPDATE_PENDING_KEY='at-jesus-feet-pending-update';
 let appUpdateState={phase:'idle',message:'اضغط الزر للتحقق من وجود تحديث جديد.',remoteBuild:null,remoteStamp:'',checkedAt:null,justUpdated:false};
 let appUpdatePromise=null;
@@ -65,7 +65,7 @@ function restoreAppUpdateMarker(){
 }
 restoreAppUpdateMarker();
 async function fetchLatestAppBuild(){
- const indexUrl=new URL('index.html',location.href);
+ const indexUrl=new URL(appBasePath()+'index.html',location.href);
  indexUrl.searchParams.set('app-update-check',String(Date.now()));
  const res=await fetch(indexUrl.href,{cache:'no-store',credentials:'same-origin',headers:{'Cache-Control':'no-cache'}});
  if(!res.ok)throw new Error('رد الخادم '+res.status);
@@ -76,7 +76,7 @@ async function fetchLatestAppBuild(){
  let stamp='';
  if(build>APP_BUILD){
   try{
-   const appUrl=new URL('app.js',location.href);
+   const appUrl=new URL(appBasePath()+'app.js',location.href);
    appUrl.searchParams.set('v',String(build));
    appUrl.searchParams.set('app-update-check',String(Date.now()));
    const appRes=await fetch(appUrl.href,{cache:'no-store',credentials:'same-origin',headers:{'Cache-Control':'no-cache'}});
@@ -93,7 +93,7 @@ async function fetchLatestAppBuild(){
 async function getAppUpdateRegistration(){
  if(!('serviceWorker' in navigator))return null;
  if(appUpdateRegistration)return appUpdateRegistration;
- const reg=await navigator.serviceWorker.register('OneSignalSDKWorker.js',{scope:'./',updateViaCache:'none'});
+ const reg=await navigator.serviceWorker.register(appBasePath()+'OneSignalSDKWorker.js',{scope:appBasePath(),updateViaCache:'none'});
  appUpdateRegistration=reg;
  reg.addEventListener('updatefound',()=>{
   const worker=reg.installing;
@@ -208,7 +208,7 @@ function nowISO(){return new Date().toISOString()}
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,10)}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function defaultServices(){return DEFAULT_SERVICES.map((name,i)=>({id:'svc-'+i,name:name,_u:null}))}
-function seed(){return {pastor:null,members:[],services:defaultServices(),deletedServices:[],settings:{churchName:'الكنيسة المعمدانية الإنجيلية — باب السباع',_u:null},schedule:{month:currentMonth(),months:{},_u:null},notifications:[],gallery:[],deletedGallery:[],deletedMembers:[],deletedNotifs:[],deletedReplies:[],session:null,_rev:0}}
+function seed(){return {pastor:null,members:[],services:defaultServices(),deletedServices:[],settings:{churchName:'الكنيسة المعمدانية الإنجيلية — باب السباع',roleServices:{},_u:null},schedule:{month:currentMonth(),months:{},_u:null},notifications:[],gallery:[],deletedGallery:[],deletedMembers:[],deletedNotifs:[],deletedReplies:[],session:null,_rev:0}}
 function servicesList(){return (db.services||[]).map(x=>x.name)}
 function churchName(){return (db.settings&&db.settings.churchName)||'الكنيسة المعمدانية الإنجيلية — باب السباع'}
 function currentMonth(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')}
@@ -228,13 +228,14 @@ function normalize(d){
  if(!Array.isArray(out.deletedServices))out.deletedServices=[];
  if(!out.settings||typeof out.settings!=='object')out.settings=base.settings;
  if(!out.settings.churchName)out.settings.churchName=base.settings.churchName;
+ if(!out.settings.roleServices||typeof out.settings.roleServices!=='object')out.settings.roleServices={};
  const svcNames=out.services.map(x=>x.name);
  if(!Array.isArray(out.members))out.members=[];
  out.members=out.members.filter(x=>x&&x.id).map(x=>Object.assign({services:[],role:'member',joinedAt:null,lastLogin:null,lastSeen:null,presenceAt:null,notifSeenAt:null,_u:null},x,{role:x.role==='pastor'?'pastor':'member',services:Array.isArray(x.services)?x.services.filter(s=>svcNames.includes(s)):[]}));
  if(!Array.isArray(out.notifications))out.notifications=[];
  out.notifications=out.notifications.filter(n=>n&&n.id).map(n=>Object.assign({target:'الكل',targetPersonId:null,text:'',at:null,_u:null,replies:[]},n,{replies:Array.isArray(n.replies)?n.replies.filter(r=>r&&r.id):[]}));
  if(!Array.isArray(out.gallery))out.gallery=[];
- out.gallery=out.gallery.filter(g=>g&&g.id&&typeof g.dataUrl==='string'&&g.dataUrl.startsWith('data:image/')&&g.dataUrl.length<=600000)
+ out.gallery=out.gallery.filter(g=>g&&g.id&&typeof g.dataUrl==='string'&&/^data:image\/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(g.dataUrl)&&g.dataUrl.length<=600000)
   .map(g=>({id:String(g.id),title:String(g.title||''),dataUrl:g.dataUrl,at:g.at||null,_u:g._u||g.at||null}));
  if(!Array.isArray(out.deletedGallery))out.deletedGallery=[];
  if(!Array.isArray(out.deletedMembers))out.deletedMembers=[];
@@ -341,7 +342,9 @@ function appearanceSettingsHTML(){
 applyAppearance(false);
 /* ---------- إشعارات OneSignal الفورية ---------- */
 const ONESIGNAL_APP_ID='3ff4f560-d425-4529-8902-74e48b778537';
-const PUSH_KEY_STORAGE='at-jesus-feet-onesignal-rest-key';
+const PUSH_KEY_STORAGE='at-jesus-feet-shared-onesignal-rest-key'; // مفتاح واحد مشترك بين نسخ «عند قدمي يسوع» الأربع على نفس الجهاز والمتصفح
+const PUSH_KEY_LEGACY=['at-jesus-feet-onesignal-rest-key','at-jesus-feet-churches-onesignal-rest-key'];
+const PUSH_PENDING_STORAGE='at-jesus-feet-pending-push';
 const PUSH_DISMISS_KEY='at-jesus-feet-push-dismissed';
 let pushState=('Notification' in window&&'serviceWorker' in navigator&&'PushManager' in window)?Notification.permission:'unsupported'; // default|granted|denied|subscribed|unsupported — يظهر دائمًا بحالته
 let pushError='';
@@ -523,7 +526,7 @@ function pushBannerHTML(){
  else if(pushState==='subscribed'&&pushLinkState==='failed'){main='الإشعارات مفعّلة على الجهاز، لكن ربطها برقم تعريفك وخدماتك فشل، فلن تصلك الإشعارات الخاصة أو إشعارات خدمتك.';btn='إعادة ربط الإشعارات الفورية'}
  else if(pushState==='subscribed')main='الإشعارات الفورية مفعّلة على هذا الجهاز، وجارٍ التحقق من ربطها برقم تعريفك وخدماتك…';
  const errText=pushLinkState==='failed'&&pushLinkError?pushLinkError:pushError;
- return `<div class="pushBanner"><span>${main}${errText?'<br><span class="pushErr">سبب الفشل: '+esc(errText)+'</span>':''}</span><span class="row"><button class="primary" id="enablePushBtn">${btn}</button></span></div>`;
+ return `<div class="pushBanner"><span>${main}${pushState==='denied'?pushDeniedStepsHTML():''}${errText?'<br><span class="pushErr">سبب الفشل: '+esc(errText)+'</span>':''}</span><span class="row"><button class="primary" id="enablePushBtn">${btn}</button></span></div>`;
 }
 function pushSettingsHTML(){
  const labels={subscribed:'مفعّلة على هذا الجهاز ✓',granted:'مسموحة، اضغط التفعيل لإتمام الاشتراك',denied:'محظورة من المتصفح — فعّلها من إعدادات المتصفح لهذا الموقع',default:'غير مفعّلة بعد',unsupported:'هذا المتصفح لا يدعمها — جرّب Chrome',unknown:'جارٍ التحقق…'};
@@ -531,17 +534,134 @@ function pushSettingsHTML(){
  const errText2=pushLinkState==='failed'&&pushLinkError?pushLinkError:pushError;
  let html=`<div class="card"><h3>الإشعارات الفورية</h3><p class="sub">الحالة: ${labels[pushState]||labels.unknown}</p><p class="sub">الربط: ${linkLabel}</p>${errText2?`<p class="err">سبب الفشل: ${esc(errText2)}</p>`:''}
  <button class="primary" id="enablePushBtn2">${pushState==='subscribed'?(pushLinkState==='failed'?'إعادة ربط الإشعارات الفورية':'إعادة تفعيل الإشعارات الفورية'):'تفعيل الإشعارات الفورية'}</button></div>`;
- if(isPastor()){
-  const hasKey=!!getPushRestKey();
-  html+=`<div class="card"><h3>مفتاح إرسال الإشعارات الفورية (للراعي)</h3>
-  <p class="note">يُحفظ على هذا الجهاز فقط ولا يُرسل مع بيانات التطبيق المتزامنة. ${hasKey?'المفتاح محفوظ على هذا الجهاز ✓':'لم يُحفظ مفتاح بعد؛ الإشعارات تُحفظ داخل التطبيق فقط.'}</p>
-  <label>مفتاح OneSignal REST API<input id="pushRestKey" type="password" autocomplete="off" placeholder="${hasKey?'•••••••• (محفوظ)':'الصق المفتاح هنا'}"></label>
-  <div class="row"><button class="primary" id="savePushKeyBtn" style="width:auto">حفظ المفتاح على هذا الجهاز</button>${hasKey?'<button class="danger small" id="delPushKeyBtn">حذف المفتاح</button><button class="small" id="testPushBtn">إرسال إشعار تجريبي لنفسي</button>':''}</div>
-  ${lastPushResult?`<p class="${lastPushResult.ok?'sub':'err'}">نتيجة آخر إرسال فوري (${fmtDate(lastPushResult.at)}): ${esc(lastPushResult.text)}</p>`:''}</div>`;
- }
+ if(isPastor())html+=pushKeySetupHTML('settings',false);
  return html;
 }
-function getPushRestKey(){try{return localStorage.getItem(PUSH_KEY_STORAGE)||''}catch(e){return ''}}
+function getPushRestKey(){
+ try{
+  let v=cleanPushKey(localStorage.getItem(PUSH_KEY_STORAGE)||'');
+  if(!v){
+   for(const k of PUSH_KEY_LEGACY){v=cleanPushKey(localStorage.getItem(k)||'');if(v)break}
+   if(v){try{[PUSH_KEY_STORAGE].concat(PUSH_KEY_LEGACY).forEach(k=>localStorage.setItem(k,v))}catch(e){}}
+  }
+  return v;
+ }catch(e){return ''}
+}
+function pushKeyStatus(){
+ const key=cleanPushKey(getPushRestKey());
+ if(!key)return 'missing';
+ if(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(key)||key.length<20)return 'invalid';
+ return 'ready';
+}
+function pastorKeyWarningHTML(){
+ if(!isPastor()||pushKeyStatus()==='ready')return '';
+ const invalid=pushKeyStatus()==='invalid';
+ return `<div class="card keyWarning" role="alert"><b>⚠ الإرسال الفوري غير جاهز على هذا الجهاز</b>
+ <p class="note">${invalid?'المفتاح المحفوظ على هذا الجهاز غير صالح (يبدو معرّف التطبيق لا مفتاح الإرسال).':'لا مفتاح إرسال محفوظ على هذا الجهاز.'}
+ بدون المفتاح تُحفظ الإشعارات داخل التطبيق فقط ولا تصل فوريًا حتى والتطبيق مطفي.
+ المفتاح يُحفظ على جهاز كل راعٍ على حدة، فإذا بدّلت الجهاز أو المتصفح أو ثبّتّ التطبيق من جديد يلزم حفظه هنا مرة أخرى.</p>
+ <button class="primary" data-go-push-settings>حفظ مفتاح الإرسال الآن من الإعدادات</button></div>`;
+}
+function pushDeniedStepsHTML(){
+ return `<br><span class="pushSteps">لتفعيلها: افتح التطبيق في Chrome، اضغط النقاط الثلاث ⋮، ثم «الإعدادات»، ثم «إعدادات الموقع»، ثم «الإشعارات»، واختر هذا الموقع واسمح. وإن كان التطبيق مثبّتًا: إعدادات الهاتف ← التطبيقات ← «عند قدمي يسوع» ← الإشعارات وفعّلها. ثم ارجع واضغط إعادة التفعيل.</span>`;
+}
+
+function setPushRestKey(v){
+ v=cleanPushKey(v);
+ [PUSH_KEY_STORAGE].concat(PUSH_KEY_LEGACY).forEach(k=>localStorage.setItem(k,v));
+ if(cleanPushKey(localStorage.getItem(PUSH_KEY_STORAGE)||'')!==v)throw new Error('لم يثبت حفظ المفتاح على هذا الجهاز.');
+ return true;
+}
+function deletePushRestKey(){
+ [PUSH_KEY_STORAGE].concat(PUSH_KEY_LEGACY).forEach(k=>{try{localStorage.removeItem(k)}catch(e){}});
+}
+function pushKeyFingerprint(){
+ const k=cleanPushKey(getPushRestKey());
+ return k?('آخره •••'+k.slice(-4)+' · '+k.length+' محرفًا'):'';
+}
+function pendingPushContextId(){
+ return false?(churchCtx?churchCtx.churchId:''):'main';
+}
+function getPendingPush(){
+ try{
+  const list=JSON.parse(localStorage.getItem(PUSH_PENDING_STORAGE)||'[]');
+  return Array.isArray(list)?list.filter(x=>x&&x.id&&x.text):[];
+ }catch(e){return []}
+}
+function savePendingPush(list){
+ try{localStorage.setItem(PUSH_PENDING_STORAGE,JSON.stringify((list||[]).slice(-20)))}catch(e){}
+}
+function queuePendingPush(item){
+ const list=getPendingPush().filter(x=>x.id!==item.id);
+ list.push(Object.assign({contextId:pendingPushContextId(),at:nowISO()},item));
+ savePendingPush(list);
+ return list.length;
+}
+function removePendingPush(id){savePendingPush(getPendingPush().filter(x=>x.id!==id))}
+function pendingPushForHere(){
+ return getPendingPush().filter(x=>!x.contextId||x.contextId===pendingPushContextId());
+}
+let pendingPushRetrying=false;
+async function retryPendingPush(showToast){
+ if(pendingPushRetrying||!isPastor())return {sent:0,kept:pendingPushForHere().length};
+ const pending=pendingPushForHere();
+ if(!pending.length)return {sent:0,kept:0};
+ if(pushKeyStatus()!=='ready'){
+  if(showToast)toast('لا مفتاح إرسال صالح محفوظ بعد، فبقي '+pending.length+' إشعارًا بانتظار الحفظ.','warn');
+  return {sent:0,kept:pending.length};
+ }
+ pendingPushRetrying=true;
+ let sent=0,kept=0,lastText='';
+ try{
+  for(const item of pending){
+   const res=await sendPushNotification(item.target,item.text,item.personCode||null);
+   if(res.ok){
+    removePendingPush(item.id);sent++;
+    lastText='نجح الإرسال الفوري المؤجل '+(item.destLabel||'')+(res.recipients!==null?' (المستلمون: '+res.recipients+')':'')+'.';
+   }else if(['no-key','bad-key','network'].includes(res.reason)){
+    kept++;
+    lastText='ما زال الإرسال الفوري المؤجل متعذرًا: '+(res.detail||res.reason||'');
+   }else{
+    // رفض نهائي من الخدمة أو لا مستلمين: لا نكرر إلى ما لا نهاية، ونُبقي النتيجة ظاهرة
+    removePendingPush(item.id);
+    lastText='تعذّر الإرسال الفوري المؤجل '+(item.destLabel||'')+': '+(res.detail||res.reason||'')+' الإشعار محفوظ داخل التطبيق.';
+   }
+  }
+ }finally{pendingPushRetrying=false}
+ if(lastText)recordPushResult(sent>0&&kept===0,lastText+(kept?' بقي '+kept+' بانتظار إعادة المحاولة.':''));
+ if(showToast&&lastText)toast(lastText,sent>0&&kept===0?'ok':'warn');
+ return {sent:sent,kept:kept};
+}
+async function deliverPush(notifId,target,text,personCode,destLabel){
+ const res=await sendPushNotification(target,text,personCode);
+ if(res.ok){
+  removePendingPush(notifId);
+  recordPushResult(true,'نجح الإرسال الفوري '+destLabel+(res.recipients!==null?' (المستلمون: '+res.recipients+')':'')+'.');
+ }else{
+  let queued=false;
+  if(['no-key','bad-key','network'].includes(res.reason)){
+   queuePendingPush({id:notifId,target:target,text:text,personCode:personCode||null,destLabel:destLabel});
+   queued=true;
+  }
+  recordPushResult(false,'فشل الإرسال الفوري '+destLabel+': '+(res.detail||res.reason||'')+' حُفظ الإشعار داخل التطبيق.'+(queued?' ووُضع في قائمة الانتظار على هذا الجهاز؛ بعد حفظ مفتاح الإرسال سيُعاد إرساله تلقائيًا.':''));
+ }
+ return res;
+}
+function pushKeySetupHTML(suffix,compact){
+ if(!isPastor())return '';
+ const status=pushKeyStatus();
+ const pending=pendingPushForHere().length;
+ if(compact&&status==='ready'&&!pending)
+  return `<p class="note">الإرسال الفوري جاهز على هذا الجهاز ✓ (${pushKeyFingerprint()})</p>`;
+ const pendingNote=pending?`<p class="err">يوجد ${pending} إشعار فوري بانتظار الإرسال على هذا الجهاز. ${status==='ready'?'اضغط «إعادة إرسال المنتظر الآن».':'بعد حفظ المفتاح هنا سيُرسل تلقائيًا.'}</p>`:'';
+ return `<div class="card keyWarning" role="alert"><h3>مفتاح إرسال الإشعارات الفورية (للراعي)</h3>
+ <p class="note">${status==='ready'?'المفتاح محفوظ على هذا الجهاز ✓ ('+pushKeyFingerprint()+').':status==='invalid'?'المفتاح المحفوظ غير صالح؛ الصق مفتاح OneSignal REST API الصحيح كاملًا.':'<b>لا مفتاح إرسال محفوظ على هذا الجهاز بعد.</b> بدونه يُحفظ الإشعار داخل التطبيق فقط ولا يصل فوريًا حتى والتطبيق مطفي.'}
+ يُحفظ المفتاح على هذا الجهاز والمتصفح فقط، ولا يُرسل مع بيانات التطبيق المتزامنة، ويعمل بعد حفظه مرة واحدة في نسخ «عند قدمي يسوع» الأربع على نفس الجهاز والمتصفح. إذا بدّلت الجهاز أو المتصفح يلزم حفظه هناك من جديد.</p>
+ ${pendingNote}
+ <label>مفتاح OneSignal REST API<input id="pushRestKey-${suffix}" class="pushRestKeyInput" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="${status==='ready'?'•••••••• (محفوظ — الصق هنا فقط للاستبدال)':'الصق المفتاح هنا'}"></label>
+ <div class="row"><button class="primary" data-save-push-key="${suffix}" style="width:auto">حفظ المفتاح على هذا الجهاز</button>${status==='ready'?`<button class="small" data-test-push="1">إرسال إشعار تجريبي لنفسي</button><button class="danger small" data-del-push-key="1">حذف المفتاح</button>`:''}${pending&&status==='ready'?'<button class="small" data-retry-pending-push="1">إعادة إرسال المنتظر الآن</button>':''}</div>
+ ${lastPushResult?`<p class="${lastPushResult.ok?'sub':'err'}">نتيجة آخر إرسال فوري (${fmtDate(lastPushResult.at)}): ${esc(lastPushResult.text)}</p>`:''}</div>`;
+}
 function recordPushResult(ok,text){
  lastPushResult={ok:!!ok,text:text,at:nowISO()};
  try{localStorage.setItem(PUSH_RESULT_STORAGE,JSON.stringify(lastPushResult))}catch(e){}
@@ -558,7 +678,7 @@ async function sendPushNotification(target,text,personCode){
  const body={app_id:ONESIGNAL_APP_ID,
   headings:{en:'عند قدمي يسوع',ar:'عند قدمي يسوع'},
   contents:{en:text,ar:text},
-  url:'https://gadodsaid.github.io/at-jesus-feet/'};
+  url:location.origin+appBasePath()};
  if(personCode){
   // الخاص برقم التعريف نفسه (external_id) لا بوسم، وهو الأوثق
   body.include_aliases={external_id:[String(personCode)]};
@@ -582,6 +702,8 @@ async function sendPushNotification(target,text,personCode){
    body.included_segments=['Subscribed Users'];
    ({r,data}=await post(body));
   }
+  if(r.ok&&data.id&&data.recipients===0)
+   return {ok:false,reason:'no-recipients',detail:'لم يصل الإشعار الفوري إلى أي مشترك: المستقبِل لم يفعّل الإشعارات الفورية أو لم يكتمل ربطها برقم تعريفه وخدماته.'};
   if(r.ok&&data.id)return {ok:true,recipients:(typeof data.recipients==='number'?data.recipients:null),id:data.id};
   let detail='';
   if(data.errors){
@@ -604,23 +726,48 @@ function bindPushButtons(){
  });
  const d=document.getElementById('dismissPushBtn');
  if(d)d.onclick=()=>{try{localStorage.setItem(PUSH_DISMISS_KEY,'1')}catch(e){}render(true)};
- const saveKey=document.getElementById('savePushKeyBtn');
- if(saveKey)saveKey.onclick=()=>{
-  const v=cleanPushKey(document.getElementById('pushRestKey').value);
-  if(!v){toast('الصق المفتاح أولًا.','err');return}
-  if(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)){toast('هذا معرّف التطبيق (App ID) لا مفتاح REST API. الصق مفتاح REST API.','err');return}
-  try{localStorage.setItem(PUSH_KEY_STORAGE,v)}catch(e){toast('تعذّر حفظ المفتاح على هذا الجهاز.','err');return}
-  toast('حُفظ المفتاح على هذا الجهاز فقط.');render(true);
- };
- const delKey=document.getElementById('delPushKeyBtn');
- if(delKey)delKey.onclick=()=>{try{localStorage.removeItem(PUSH_KEY_STORAGE)}catch(e){}toast('حُذف المفتاح من هذا الجهاز.');render(true)};
- const testPush=document.getElementById('testPushBtn');
- if(testPush)testPush.onclick=()=>guard('testPush',testPush,async()=>{
-  const m=me();if(!m)return;
-  toast('جارٍ إرسال إشعار تجريبي إليك…');
-  const res=await sendPushNotification('شخص محدد','إشعار تجريبي من تطبيق عند قدمي يسوع ✓',m.code);
-  recordPushResult(res.ok,res.ok?'نجح الإرسال التجريبي إليك'+(res.recipients!==null?' (المستلمون: '+res.recipients+')':'')+'.':'فشل الإرسال التجريبي: '+(res.detail||res.reason||''));
-  toast(lastPushResult.text,res.ok?'ok':'err');render(true);
+ document.querySelectorAll('[data-save-push-key]').forEach(saveKey=>{
+  const suffix=saveKey.dataset.savePushKey;
+  const input=document.getElementById('pushRestKey-'+suffix);
+  if(input)input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();saveKey.click()}});
+  saveKey.onclick=()=>guard('savePushKey'+suffix,saveKey,async()=>{
+   const v=cleanPushKey(input?input.value:'');
+   if(!v){toast('الصق المفتاح أولًا.','err');if(input)input.focus();return}
+   if(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)){toast('هذا معرّف التطبيق (App ID) لا مفتاح REST API. الصق مفتاح REST API.','err');return}
+   if(v.length<20){toast('المفتاح قصير جدًا، يبدو ناقصًا. انسخه كاملًا من لوحة OneSignal.','err');return}
+   toast('جارٍ التحقق من المفتاح عند خدمة الإشعارات…');
+   let verified=null;
+   try{
+    const r=await fetch('https://api.onesignal.com/apps/'+ONESIGNAL_APP_ID,{headers:{'Authorization':'Key '+v}});
+    if(r.ok)verified=true;
+    else if(r.status===401||r.status===403)verified=false;
+   }catch(e){verified=null}
+   if(verified===false){toast('رفضت خدمة الإشعارات هذا المفتاح، فلم يُحفظ. تأكد أنه مفتاح REST API لهذا التطبيق وانسخه كاملًا.','err');return}
+   try{setPushRestKey(v)}catch(e){toast('تعذّر حفظ المفتاح على هذا الجهاز: '+((e&&e.message)?e.message:String(e)),'err');return}
+   if(input)input.value='';
+   toast(verified?'تحققت الخدمة من المفتاح وحُفظ على هذا الجهاز فقط ✓':'حُفظ المفتاح على هذا الجهاز، لكن تعذّر التحقق منه الآن لضعف الاتصال. جرّب الإشعار التجريبي.',verified?'ok':'warn');
+   const retry=await retryPendingPush(false);
+   if(retry.sent)toast('أُرسل '+retry.sent+' إشعار فوري كان بانتظار حفظ المفتاح ✓');
+   render(true);
+  },'جارٍ التحقق…');
+ });
+ document.querySelectorAll('[data-del-push-key]').forEach(delKey=>{
+  delKey.onclick=()=>{
+   if(!confirm('حذف مفتاح الإرسال من هذا الجهاز؟ لن تصل الإشعارات فوريًا من هذا الجهاز حتى تحفظه من جديد.'))return;
+   deletePushRestKey();toast('حُذف المفتاح من هذا الجهاز.');render(true);
+  };
+ });
+ document.querySelectorAll('[data-retry-pending-push]').forEach(btn=>{
+  btn.onclick=()=>guard('retryPendingPush',btn,async()=>{await retryPendingPush(true);render(true)});
+ });
+ document.querySelectorAll('[data-test-push]').forEach(testPush=>{
+  testPush.onclick=()=>guard('testPush',testPush,async()=>{
+   const m=me();if(!m)return;
+   toast('جارٍ إرسال إشعار تجريبي إليك…');
+   const res=await sendPushNotification('شخص محدد','إشعار تجريبي من تطبيق عند قدمي يسوع ✓',m.code);
+   recordPushResult(res.ok,res.ok?'نجح الإرسال التجريبي إليك'+(res.recipients!==null?' (المستلمون: '+res.recipients+')':'')+'.':'فشل الإرسال التجريبي: '+(res.detail||res.reason||''));
+   toast(lastPushResult.text,res.ok?'ok':'err');render(true);
+  });
  });
 }
 
@@ -777,7 +924,9 @@ async function syncFromRemote(){
  if(dirty&&!pushPending)pushRemote();
  // لا نعيد الرسم أثناء فتح قائمة منسدلة حتى لا تنغلق بوجه المستخدم
  const ae=document.activeElement;
- if(!(ae&&ae.tagName==='SELECT'))render(true);
+ const fileEl=document.getElementById('galleryFile');
+ const fileChosen=!!(fileEl&&fileEl.files&&fileEl.files.length);
+ if(!(ae&&ae.tagName==='SELECT')&&!fileChosen)render(true);
  return pulled;
 }
 /* ---------- واجهة مساعدة ---------- */
@@ -828,6 +977,10 @@ function isPastor(){return !!(db.session&&db.session.type==='pastor'&&me())}
 function canSeeService(name){
  if(isPastor())return true;
  const m=me();return !!(m&&m.services.includes(name));
+}
+function roleServiceName(role){
+ const map=(db.settings&&db.settings.roleServices)||{};
+ return map[role]||ROLE_SERVICE[role]||role;
 }
 function visibleServiceMembers(name){
  return canSeeService(name)?db.members.filter(x=>x.services.includes(name)):[];
@@ -906,7 +1059,7 @@ function markNotifsSeen(){
  save();
 }
 function dutyResponsesOf(memberId){
- const out=[];
+ const out=[];if(!memberId)return out;
  Object.keys(db.schedule.months).sort().forEach(mk=>{
   (db.schedule.months[mk]||[]).forEach(r=>{
    ROLES.forEach(role=>{
@@ -924,7 +1077,7 @@ function respBadge(resp){
 /* ---------- الرسم ---------- */
 function captureInputs(){
  const vals={};
- document.querySelectorAll('#app input[id],#app select[id],#app textarea[id]').forEach(el=>{if(el.type!=='file')vals[el.id]=el.value});
+ document.querySelectorAll('#app input[id],#app select[id],#app textarea[id]').forEach(el=>{if(el.type!=='file'&&!['curPin','newPin'].includes(el.id))vals[el.id]=el.value});
  document.querySelectorAll('#app input.mSvc').forEach(el=>{vals['svc:'+el.value]=el.checked});
  if(vals.pCode&&!vals.loginCode)vals.loginCode=vals.pCode;
  if(vals.pPin&&!vals.loginPin)vals.loginPin=vals.pPin;
@@ -937,7 +1090,7 @@ function restoreInputs(saved){
  if(!saved)return;
  const vals=saved.vals;
  document.querySelectorAll('#app input[id],#app select[id],#app textarea[id]').forEach(el=>{
-  if(el.type!=='file'&&vals[el.id]!==undefined&&vals[el.id]!==''){try{el.value=vals[el.id]}catch(e){}}
+  if(el.type!=='file'&&!['curPin','newPin'].includes(el.id)&&vals[el.id]!==undefined&&vals[el.id]!==''){try{el.value=vals[el.id]}catch(e){}}
  });
  document.querySelectorAll('#app input.mSvc').forEach(el=>{if(vals['svc:'+el.value]!==undefined)el.checked=vals['svc:'+el.value]});
  if(saved.focus){
@@ -1090,13 +1243,13 @@ function bindAuth(){
 }
 function homeHTML(){
  const m=me();
- return `${appUpdatePanelHTML()}<h2>خدمات الكنيسة</h2>${!isPastor()?`<p class="note">خدماتك: ${m.services.length?m.services.map(esc).join('، '):'لا خدمة معيّنة بعد'}</p>`:''}
+ return `${appUpdatePanelHTML()}${pastorKeyWarningHTML()}<h2>خدمات الكنيسة</h2>${!isPastor()?`<p class="note">خدماتك: ${m.services.length?m.services.map(esc).join('، '):'لا خدمة معيّنة بعد'}</p>`:''}
  ${isPastor()?`<div class="card"><h3>إضافة خدمة جديدة</h3>
  <label>اسم الخدمة<input id="newServiceName" maxlength="60" placeholder="مثال: خدمة الزيارات"></label>
  <button class="primary" id="addServiceBtn">إضافة الخدمة</button></div>`:''}
  <div class="grid">${db.services.map(svc=>{const s=svc.name;const visible=canSeeService(s);const n=visible?db.members.filter(x=>x.services.includes(s)).length:0;const mine=!isPastor()&&m.services.includes(s);
  return `<div class="card svc"><button class="svcOpen" data-service="${esc(s)}"><b>${esc(s)}</b><span>${visible&&n?membersCountText(n):'فارغة حاليًا'}</span>${mine?'<span class="badge gold">أخدم فيها ★</span>':''}</button>
- ${isPastor()?`<span class="row"><button class="small" data-edit-service="${svc.id}">تعديل الاسم</button><button class="danger small" data-del-service="${svc.id}">حذف</button></span>`:''}</div>`}).join('')||'<p class="empty">لا خدمات بعد.</p>'}</div>`;
+ ${isPastor()?`<span class="row"><button class="small" data-edit-service="${esc(svc.id)}">تعديل الاسم</button><button class="danger small" data-del-service="${esc(svc.id)}">حذف</button></span>`:''}</div>`}).join('')||'<p class="empty">لا خدمات بعد.</p>'}</div>`;
 }
 function serviceHTML(name){
  if(!servicesList().includes(name))return `${backBtn()}<p class="empty">خدمة غير موجودة.</p>`;
@@ -1122,10 +1275,10 @@ function scheduleHTML(){
   const assignedId=r.assignments[role]||'';
   const resp=r.responses?r.responses[role]:null;
   if(isPastor()){
-   const svcName=ROLE_SERVICE[role]||role;
+   const svcName=roleServiceName(role);
    const inSvc=db.members.filter(x=>x.services.includes(svcName));
    const others=db.members.filter(x=>!x.services.includes(svcName));
-   const opt=x=>`<option value="${x.id}" ${assignedId===x.id?'selected':''}>${esc(x.name)}</option>`;
+   const opt=x=>`<option value="${esc(x.id)}" ${assignedId===x.id?'selected':''}>${esc(x.name)}</option>`;
    return `<label class="roleRow">${role}<select data-row="${i}" data-role="${role}" aria-label="مناسبة ${role}"><option value="">—</option>
     ${inSvc.length?`<optgroup label="أعضاء ${esc(svcName)}">${inSvc.map(opt).join('')}</optgroup>`:''}
     ${others.length?`<optgroup label="بقية الأعضاء">${others.map(opt).join('')}</optgroup>`:''}</select></label>
@@ -1133,7 +1286,7 @@ function scheduleHTML(){
     ${assignedId&&db.session.id&&assignedId===db.session.id?`<div class="dutyReply"><div class="row"><span class="sub">ردّك على هذه المناسبة:</span>${respBadge(resp)}</div><input id="reason-${i}-${role}" maxlength="200" placeholder="سبب الاعتذار (اختياري)" value="${resp&&resp.reason?esc(resp.reason):''}"><div class="row btnRow"><button class="small confirmBtn" data-duty="confirmed" data-row="${i}" data-role="${role}">✓ تأكيد الحضور</button><button class="small apologizeBtn" data-duty="apologized" data-row="${i}" data-role="${role}">اعتذار</button></div></div>`:''}`;
   }
   const mine=assignedId===db.session.id;
-  const visible=mine||canSeeService(ROLE_SERVICE[role]||role);
+  const visible=mine||canSeeService(roleServiceName(role));
   return `<div class="row"><span>${role}</span><b class="${mine?'mine':''}">${esc(visible?(memberName(assignedId)||'—'):'—')}</b></div>
    ${mine?`<div class="dutyReply">
      <div class="row"><span class="sub">ردّك على هذه المناسبة:</span>${respBadge(resp)}</div>
@@ -1149,10 +1302,10 @@ function notifTargetOptions(selected){
  const personSel=selected&&selected.startsWith('person:')?selected.slice(7):null;
  return `<option value="الكل" ${selected==='الكل'?'selected':''}>الكل</option>
  <optgroup label="خدمة محددة">${servicesList().map(sv=>`<option value="${esc(sv)}" ${selected===sv?'selected':''}>${esc(sv)}</option>`).join('')}</optgroup>
- <optgroup label="شخص محدد (خاص)">${db.members.map(x=>`<option value="person:${x.id}" ${personSel===x.id?'selected':''}>${esc(x.name)} (${x.role==='pastor'?'راعٍ':'عضو'})</option>`).join('')}</optgroup>`;
+ <optgroup label="شخص محدد (خاص)">${db.members.map(x=>`<option value="person:${esc(x.id)}" ${personSel===x.id?'selected':''}>${esc(x.name)} (${x.role==='pastor'?'راعٍ':'عضو'})</option>`).join('')}</optgroup>`;
 }
 function notifTargetLabel(n){
- if(n.targetPersonId)return 'خاص: '+memberName(n.targetPersonId);
+ if(n.targetPersonId)return 'خاص: '+(memberName(n.targetPersonId)||'شخص لم يعد مسجّلًا');
  return n.target;
 }
 
@@ -1174,6 +1327,26 @@ function compressImageFile(file){
   if(!file||!/^image\//.test(file.type||'')){reject(new Error('هذا الملف ليس صورة.'));return}
   const url=URL.createObjectURL(file);
   const img=new Image();
+  if(window.createImageBitmap){
+   createImageBitmap(file,{imageOrientation:'from-image'}).then(bmp=>{
+    try{
+     let w=bmp.width,h=bmp.height;const maxDim=1280;
+     if(Math.max(w,h)>maxDim){const k=maxDim/Math.max(w,h);w=Math.round(w*k);h=Math.round(h*k)}
+     let dataUrl='';
+     for(let attempt=0;attempt<8;attempt++){
+      const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
+      const ctx=canvas.getContext('2d');ctx.fillStyle='#ffffff';ctx.fillRect(0,0,w,h);ctx.drawImage(bmp,0,0,w,h);
+      dataUrl=canvas.toDataURL('image/jpeg',Math.max(0.45,0.82-attempt*0.07));
+      if(dataUrl.length<=MAX_IMAGE_CHARS)break;
+      w=Math.max(320,Math.round(w*0.8));h=Math.max(240,Math.round(h*0.8));
+     }
+     URL.revokeObjectURL(url);
+     if(dataUrl.length>MAX_IMAGE_CHARS)reject(new Error('الصورة كبيرة حتى بعد الضغط. اختر صورة أصغر.'));
+     else resolve(dataUrl);
+    }catch(e){URL.revokeObjectURL(url);reject(e)}
+   }).catch(()=>{img.src=url});
+   return;
+  }
   img.onload=()=>{
    try{
     let w=img.naturalWidth||img.width,h=img.naturalHeight||img.height;
@@ -1209,29 +1382,31 @@ function galleryHTML(){
  <p class="err" id="galleryErr" role="alert"></p>
  <button class="primary" id="addGalleryBtn">رفع الصورة</button></div>`:''}
  ${list.length?`<div class="galleryGrid">${list.map(g=>`<div class="card galleryItem">
-  <img src="${g.dataUrl}" alt="${esc(g.title)}" loading="lazy">
+  <img src="${esc(g.dataUrl)}" alt="${esc(g.title)}" loading="lazy">
   <b>${esc(g.title)}</b><div class="sub">${fmtDate(g.at)}</div>
-  ${isPastor()?`<label>تعديل العنوان<input id="galleryTitle-${g.id}" maxlength="80" value="${esc(g.title)}"></label>
-  <div class="row"><button class="small" data-save-gallery="${g.id}">حفظ العنوان</button>
-  <button class="danger small" data-del-gallery="${g.id}">حذف الصورة</button></div>`:''}
+  ${isPastor()?`<label>تعديل العنوان<input id="galleryTitle-${esc(g.id)}" maxlength="80" value="${esc(g.title)}"></label>
+  <div class="row"><button class="small" data-save-gallery="${esc(g.id)}">حفظ العنوان</button>
+  <button class="danger small" data-del-gallery="${esc(g.id)}">حذف الصورة</button></div>`:''}
  </div>`).join('')}</div>`:'<p class="empty">لا صور بعد.</p>'}`;
 }
 function notificationsHTML(){
  const list=myNotifications().slice().reverse();const m=me();
  return `<h2>الإشعارات</h2>
+ ${pastorKeyWarningHTML()}
  ${isPastor()?`<div class="card"><h3>إرسال إشعار</h3>
  <label>إلى<select id="nTarget">${notifTargetOptions('الكل')}</select></label>
  <p class="note">الإشعار لشخص محدد خاص: لا يراه إلا أنت وذلك الشخص، وردّه يظهر لك فقط.</p>
  <label>النص<textarea id="nText" rows="3" maxlength="500"></textarea></label>
+ ${pushKeySetupHTML('notif',true)}
  <p class="err" id="notifErr" role="alert"></p><button class="primary" id="sendNotif">إرسال الإشعار</button>
  ${lastPushResult?`<p class="${lastPushResult.ok?'sub':'err'}">نتيجة آخر إرسال فوري (${fmtDate(lastPushResult.at)}): ${esc(lastPushResult.text)}</p>`:''}</div>`:''}
  ${list.length?list.map(n=>{
   const replies=(n.replies||[]).filter(r=>isPastor()||r.memberId===db.session.id||r.memberId==='pastor');
   const editing=isPastor()&&editNotifId===n.id;
   return `<div class="card"><div class="row"><span class="badge gold">${esc(notifTargetLabel(n))}</span><span class="sub">${fmtDate(n.at)}</span></div>
-  ${editing?`<label>إلى<select id="editTarget-${n.id}">${notifTargetOptions(n.targetPersonId?'person:'+n.targetPersonId:n.target)}</select></label>
-   <label>النص<textarea id="editText-${n.id}" rows="3" maxlength="500">${esc(n.text)}</textarea></label>
-   <div class="row"><button class="primary" data-save-notif="${n.id}" style="width:auto">حفظ التعديل</button>
+  ${editing?`<label>إلى<select id="editTarget-${esc(n.id)}">${notifTargetOptions(n.targetPersonId?'person:'+n.targetPersonId:n.target)}</select></label>
+   <label>النص<textarea id="editText-${esc(n.id)}" rows="3" maxlength="500">${esc(n.text)}</textarea></label>
+   <div class="row"><button class="primary" data-save-notif="${esc(n.id)}" style="width:auto">حفظ التعديل</button>
    <button class="small" data-cancel-notif="1">إلغاء</button></div>`
   :`<p>${esc(n.text)}</p>`}
   ${replies.length?`<div class="replies"><b class="sub">${isPastor()?'الردود ('+replies.length+')':'ردّي'}:</b>
@@ -1239,20 +1414,20 @@ function notificationsHTML(){
      const canEdit=isPastor()||r.memberId===db.session.id;
      const editingReply=canEdit&&editReplyId===r.id;
      return `<div class="reply"><b>${esc(r.name)}</b> <span class="sub">${fmtDate(r.at)}</span>
-     ${editingReply?`<div class="replyBox"><input id="editReplyText-${r.id}" maxlength="300" value="${esc(r.text)}">
-       <button class="small" data-save-reply="${n.id}:${r.id}">حفظ</button>
+     ${editingReply?`<div class="replyBox"><input id="editReplyText-${esc(r.id)}" maxlength="300" value="${esc(r.text)}">
+       <button class="small" data-save-reply="${esc(n.id)}:${esc(r.id)}">حفظ</button>
        <button class="small" data-cancel-reply="1">إلغاء</button></div>`
      :`<div>${esc(r.text)}</div>
-       ${canEdit?`<span class="row"><button class="small" data-edit-reply="${r.id}">تعديل الرد</button>
-       <button class="danger small" data-del-reply="${n.id}:${r.id}">حذف الرد</button></span>`:''}`}
+       ${canEdit?`<span class="row"><button class="small" data-edit-reply="${esc(r.id)}">تعديل الرد</button>
+       <button class="danger small" data-del-reply="${esc(n.id)}:${esc(r.id)}">حذف الرد</button></span>`:''}`}
      </div>`;
    }).join('')}</div>`:''}
   <div class="replyBox">
-   <input id="reply-${n.id}" maxlength="300" placeholder="${isPastor()?'ردّ على الأعضاء…':'ردّ على الراعي…'}">
-   <button class="small" data-reply="${n.id}">إرسال الرد</button>
+   <input id="reply-${esc(n.id)}" maxlength="300" placeholder="${isPastor()?'ردّ على الأعضاء…':'ردّ على الراعي…'}">
+   <button class="small" data-reply="${esc(n.id)}">إرسال الرد</button>
   </div>
-  ${isPastor()&&!editing?`<span class="row"><button class="small" data-edit-notif="${n.id}">تعديل الإشعار</button>
-  <button class="danger small" data-del-notif="${n.id}" aria-label="حذف الإشعار">حذف</button></span>`:''}</div>`;
+  ${isPastor()&&!editing?`<span class="row"><button class="small" data-edit-notif="${esc(n.id)}">تعديل الإشعار</button>
+  <button class="danger small" data-del-notif="${esc(n.id)}" aria-label="حذف الإشعار">حذف</button></span>`:''}</div>`;
  }).join(''):'<p class="empty">لا إشعارات بعد.</p>'}`;
 }
 function roleBadge(x){return x.role==='pastor'?'<span class="badge gold">الصفة: راعٍ</span>':'<span class="badge">الصفة: عضو</span>'}
@@ -1301,7 +1476,7 @@ function membersHTML(){
  <div class="sub">${presenceHTML(x)}</div>
  <div class="sub">رقم التعريف: ${esc(x.code)} · الرمز: ${esc(x.pin)}</div>
  <div class="sub">الخدمات: ${x.services.length?x.services.map(esc).join('، '):'—'}</div>
- <div class="row"><button class="small" data-invite="${x.id}">نسخ رسالة الدعوة</button><button class="small" data-edit="${x.id}">تعديل</button><button class="danger small" data-del="${x.id}" aria-label="حذف ${esc(x.name)}">حذف</button></div></div>`).join('')||'<p class="empty">لا أعضاء بعد.</p>'}`;
+ <div class="row"><button class="small" data-invite="${esc(x.id)}">نسخ رسالة الدعوة</button><button class="small" data-edit="${esc(x.id)}">تعديل</button><button class="danger small" data-del="${esc(x.id)}" aria-label="حذف ${esc(x.name)}">حذف</button></div></div>`).join('')||'<p class="empty">لا أعضاء بعد.</p>'}`;
 }
 function memberFormHTML(id){
  const x=id?db.members.find(m=>m.id===id):null;
@@ -1474,6 +1649,9 @@ async function renameService(svc,newName,btn){
  const oldName=curSvc.name;
  if(oldName===newName){toast('الاسم كما هو، لا تغيير.');return true}
  curSvc.name=newName;curSvc._u=nowISO();
+ if(!db.settings.roleServices)db.settings.roleServices={};
+ ROLES.forEach(role=>{if(roleServiceName(role)===oldName)db.settings.roleServices[role]=newName});
+ db.settings._u=nowISO();
  db.members.forEach(m=>{if(m.services.includes(oldName)){m.services=m.services.map(s=>s===oldName?newName:s);m._u=nowISO()}});
  db.notifications.forEach(n=>{if(n.target===oldName){n.target=newName;n._u=nowISO()}});
  await saveAndReport(btn,'تم تعديل اسم الخدمة إلى «'+newName+'».');
@@ -1491,6 +1669,10 @@ async function deleteService(svc,btn){
  return true;
 }
 function bind(cur){
+ document.querySelectorAll('[data-go-push-settings]').forEach(el=>el.onclick=()=>{
+  goTab('settings');
+  setTimeout(()=>{const k=document.getElementById('pushRestKey-settings');if(k){k.scrollIntoView({block:'center'});k.focus()}},60);
+ });
  document.querySelectorAll('[data-appearance-mode]').forEach(el=>el.onclick=()=>setAppearance({mode:el.dataset.appearanceMode==='dark'?'dark':'light'}));
  document.querySelectorAll('[data-appearance-palette]').forEach(el=>el.onclick=()=>{
   if(APPEARANCE_PALETTES.some(p=>p.id===el.dataset.appearancePalette))setAppearance({palette:el.dataset.appearancePalette});
@@ -1528,10 +1710,13 @@ function bind(cur){
   if(svc&&await deleteService(svc,delSvc))back();
  });
  const search=document.getElementById('searchInput');
- if(search)search.oninput=()=>{
-  const q=search.value.trim();
-  document.querySelectorAll('.searchable').forEach(card=>{card.style.display=(!q||card.dataset.name.includes(q))?'':'none'});
- };
+ if(search){
+  const applySearch=()=>{
+   const q=search.value.trim();
+   document.querySelectorAll('.searchable').forEach(card=>{card.style.display=(!q||card.dataset.name.includes(q))?'':'none'});
+  };
+  search.oninput=applySearch;applySearch();
+ }
  const add=document.getElementById('addMember');if(add)add.onclick=()=>nav('memberForm',{});
  const addSvc=document.getElementById('addToService');if(addSvc)addSvc.onclick=()=>nav('memberForm',{presetService:cur.name});
  document.querySelectorAll('[data-invite]').forEach(el=>el.onclick=()=>guard('invite'+el.dataset.invite,el,async()=>{
@@ -1572,6 +1757,7 @@ function bind(cur){
     toast('لا تقدر تغيير صفتك بنفسك.','err');return;
    }
    Object.assign(x,{name:name,code:code,pin:pin,role:personRole,services:services,_u:nowISO()});
+   if(db.session&&db.session.id===cur.id)db.session.pin=pin;
   }else{
    db.members.push({id:uid(),name:name,code:code,pin:pin,role:personRole,services:services,joinedAt:null,lastLogin:null,lastSeen:null,presenceAt:null,notifSeenAt:null,_u:nowISO()});
   }
@@ -1636,12 +1822,11 @@ function bind(cur){
    personCode=person.code;
   }
   const nowN=nowISO();
-  db.notifications.push({id:uid(),target:targetPersonId?'شخص محدد':target,targetPersonId:targetPersonId,text:text,at:nowN,_u:nowN,replies:[]});
+  const notifId=uid();
+  db.notifications.push({id:notifId,target:targetPersonId?'شخص محدد':target,targetPersonId:targetPersonId,text:text,at:nowN,_u:nowN,replies:[]});
   await saveAndReport(send,targetPersonId?'تم إرسال الإشعار الخاص بنجاح.':'تم إرسال الإشعار بنجاح.');
-  const pushRes=await sendPushNotification(target,text,personCode);
   const destLabel=targetPersonId?'للشخص المحدد':target==='الكل'?'للكل':'لخدمة «'+target+'»';
-  if(pushRes.ok)recordPushResult(true,'نجح الإرسال الفوري '+destLabel+(pushRes.recipients!==null?' (المستلمون: '+pushRes.recipients+')':'')+'.');
-  else recordPushResult(false,'فشل الإرسال الفوري '+destLabel+': '+(pushRes.detail||pushRes.reason||'')+' حُفظ الإشعار داخل التطبيق.');
+  const pushRes=await deliverPush(notifId,target,text,personCode,destLabel);
   toast(lastPushResult.text,pushRes.ok?'ok':'warn');
   render();
  });
@@ -1655,7 +1840,15 @@ function bind(cur){
   const m=me();
   if(!n.replies)n.replies=[];
   const nowR=nowISO();n.replies.push({id:uid(),memberId:isPastor()?'pastor':db.session.id,name:isPastor()?m.name+' (الراعي)':m.name,text:text,at:nowR,_u:nowR});
-  await saveAndReport(el,'تم إرسال الرد بنجاح.');render(true);
+  await saveAndReport(el,'تم إرسال الرد بنجاح.');
+  if(isPastor()){
+   const pp=n.targetPersonId?db.members.find(x=>x.id===n.targetPersonId):null;
+   const rTarget=n.targetPersonId?'person:'+n.targetPersonId:n.target;
+   const rDest=n.targetPersonId?'للشخص المحدد':n.target==='الكل'?'للكل':'لخدمة «'+n.target+'»';
+   await deliverPush('reply-'+nowR,rTarget,'ردّ الراعي: '+text,pp?pp.code:null,rDest);
+   toast(lastPushResult.text,lastPushResult.ok?'ok':'warn');
+  }
+  render(true);
  }));
  document.querySelectorAll('[data-reply]').forEach(el=>{
   const input=document.getElementById('reply-'+el.dataset.reply);
@@ -1665,7 +1858,7 @@ function bind(cur){
   if(!confirm('حذف هذا الإشعار وردوده؟'))return;
   await syncFromRemote();
   db.notifications=db.notifications.filter(n=>n.id!==el.dataset.delNotif);
-  db.deletedNotifs.push({id:el.dataset.delNotif,at:nowISO()});
+  db.deletedNotifs.push({id:el.dataset.delNotif,at:nowISO()});removePendingPush(el.dataset.delNotif);
   if(editNotifId===el.dataset.delNotif)editNotifId=null;
   await saveAndReport(el,'تم حذف الإشعار.');render();
  }));
@@ -1683,6 +1876,8 @@ function bind(cur){
   if(target.startsWith('person:')){n.targetPersonId=target.slice(7);n.target='شخص محدد'}
   else{n.targetPersonId=null;n.target=target}
   n._u=nowISO();editNotifId=null;
+  const pend=getPendingPush().find(x=>x.id===id);
+  if(pend){const pp=n.targetPersonId?db.members.find(x=>x.id===n.targetPersonId):null;queuePendingPush({id:id,target:n.targetPersonId?'person:'+n.targetPersonId:n.target,text:n.text,personCode:pp?pp.code:null,destLabel:n.targetPersonId?'للشخص المحدد':n.target==='الكل'?'للكل':'لخدمة «'+n.target+'»'})}
   await saveAndReport(el,'تم تعديل الإشعار.');render(true);
  }));
  document.querySelectorAll('[data-edit-reply]').forEach(el=>el.onclick=()=>{editReplyId=el.dataset.editReply;render(true)});
@@ -1767,7 +1962,7 @@ function bind(cur){
   const name=document.getElementById('churchNameInput').value.trim();
   if(!name){toast('اكتب اسم الكنيسة أولًا.','err');return}
   await syncFromRemote();
-  db.settings={churchName:name,_u:nowISO()};
+  db.settings=Object.assign({},db.settings,{churchName:name,_u:nowISO()});
   await saveAndReport(saveChurch,'تم حفظ اسم الكنيسة.');render();
  });
  const changePin=document.getElementById('changePinBtn');
@@ -1819,11 +2014,12 @@ async function heartbeat(){
  finally{heartbeatBusy=false}
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){syncFromRemote();heartbeat()}});
-window.addEventListener('online',()=>{syncFromRemote()});
+window.addEventListener('online',()=>{syncFromRemote();retryPendingPush(false).then(r=>{if(r&&r.sent)render(true)})});
 render();
 initAppUpdate();
 initOneSignalWithRetry(2).then(async OS=>{if(OS){refreshPushState(OS);if(pushState==='subscribed'&&me())await tagPushSubscription()}render(true)});
 syncFromRemote();
+retryPendingPush(false).then(r=>{if(r&&r.sent)render(true)});
 setInterval(()=>{
  if(pushState!=='subscribed'&&'Notification' in window&&pushSupported()){const p=Notification.permission;if(p!==pushState){pushState=p;render(true)}}
  const cur=stack[stack.length-1];

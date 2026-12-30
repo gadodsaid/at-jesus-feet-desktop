@@ -245,3 +245,6 @@ button:disabled{opacity:.55;cursor:wait}
  .toast{bottom:28px}
 }
 @media (min-width:1400px){main{max-width:1480px}}
+.keyWarning{border:2px solid var(--danger,#b3261e);background:var(--highlight,#fff3cd)}
+.keyWarning b{color:var(--danger,#b3261e)}
+.pushSteps{display:block;margin-top:6px;font-size:15px;line-height:1.7}
