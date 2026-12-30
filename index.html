@@ -17,7 +17,7 @@
 <script>
 (function(){
  try{
-  var saved=JSON.parse(localStorage.getItem('at-jesus-feet-appearance-v21')||'{}');
+  var saved=JSON.parse(localStorage.getItem('at-jesus-feet-appearance-v1')||'{}');
   var palettes=['classic','olive','burgundy','teal','purple','blackgold','burgundywhite'];
   var mode=saved&&saved.mode==='dark'?'dark':'light';
   document.documentElement.dataset.theme=mode;
@@ -29,13 +29,13 @@
  }catch(e){}
 })();
 </script>
-<link rel="stylesheet" href="styles.css?v=21">
+<link rel="stylesheet" href="styles.css?v=22">
 </head>
 <body>
 <header id="topbar"></header>
 <main id="app"></main>
 <nav id="bottomnav"></nav>
 <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
-<script src="app.js?v=21"></script>
+<script src="app.js?v=22"></script>
 </body>
 </html>

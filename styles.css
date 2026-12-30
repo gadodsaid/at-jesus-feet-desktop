@@ -248,3 +248,4 @@ button:disabled{opacity:.55;cursor:wait}
 .keyWarning{border:2px solid var(--danger,#b3261e);background:var(--highlight,#fff3cd)}
 .keyWarning b{color:var(--danger,#b3261e)}
 .pushSteps{display:block;margin-top:6px;font-size:15px;line-height:1.7}
+.auth .versionStamp{color:var(--link)}
