@@ -1,11 +1,11 @@
 const KEY='at-jesus-feet-v1';
-const APP_VERSION=3; // بصمة الإصدار الظاهرة «الإصدار ٣» بقرار المستخدم في 2026-12-30: أي تحديث لتطبيقات الكنائس يأخذ الرقم ٢ ويزداد مع كل تحديث
+const APP_VERSION=5; // بصمة الإصدار الظاهرة «الإصدار ٥» بقرار المستخدم في 2026-12-30: أي تحديث لتطبيقات الكنائس يأخذ الرقم ٢ ويزداد مع كل تحديث
 const APP_MARK='B.C.H'; // Baptist Church Homs
 function versionStamp(){return 'الإصدار '+String(APP_VERSION).replace(/\d/g,d=>'٠١٢٣٤٥٦٧٨٩'[d])+' · '+APP_MARK}
 function versionFooterHTML(){return `<footer class="versionFooter">${versionStamp()}</footer>`}
 
 /* ---------- تحديث التطبيق إلى أحدث إصدار ---------- */
-const APP_BUILD=27; // رقم البناء الداخلي: يجب أن يطابق ?v= في index.html ونسخة عامل الخدمة، ويُرفع مع كل نشر
+const APP_BUILD=29; // رقم البناء الداخلي: يجب أن يطابق ?v= في index.html ونسخة عامل الخدمة، ويُرفع مع كل نشر
 const APP_UPDATE_PENDING_KEY='at-jesus-feet-pending-update';
 let appUpdateState={phase:'idle',message:'اضغط الزر للتحقق من وجود تحديث جديد.',remoteBuild:null,remoteStamp:'',checkedAt:null,justUpdated:false};
 let appUpdatePromise=null;
@@ -208,7 +208,9 @@ function sbHeaders(extra){return Object.assign({'apikey':SB_KEY,'Authorization':
 /* ---------- حماية البيانات: تجزئة الرموز والوسيط والنسخة الاحتياطية ---------- */
 // لا يُحفظ أي رمز PIN نصًا واضحًا في البيانات المتزامنة أو localStorage:
 // كل شخص له pinHash+pinSalt (SHA-256 بملح عشوائي)، والتحقق يقارن التجزئة.
-// اعتماد الدخول الحالي (code+pin) يعيش في sessionStorage جلسة الجهاز فقط
+// اعتماد الدخول الحالي (code+pin) محفوظ على هذا الجهاز (localStorage) بقرار
+// المستخدم في 2026-12-30 حتى تبقى الجلسة مسجلة عند إعادة الفتح ولا يضطر
+// للدخول من جديد؛ زر «تسجيل خروج» الصريح في الإعدادات يمسحه وينهي الجلسة.
 // حتى تمر كل قراءة/كتابة عبر وسيط church-data-gateway، ولا يدخل البيانات أبدًا.
 // قبل الدخول لا تُقرأ بيانات الكنيسة إطلاقًا، ولا رجوع لقراءة anon المباشرة.
 const GATEWAY_FUNCTION='church-data-gateway';
@@ -301,11 +303,15 @@ function generatePin(){
  return s;
 }
 function getCred(){
- try{const c=JSON.parse(sessionStorage.getItem(CRED_KEY)||'null');
+ try{let c=JSON.parse(localStorage.getItem(CRED_KEY)||'null');
+  if(!(c&&c.code&&c.pin)){ // ترحيل جلسة الإصدار السابق من sessionStorage
+   c=JSON.parse(sessionStorage.getItem(CRED_KEY)||'null');
+   if(c&&c.code&&c.pin)localStorage.setItem(CRED_KEY,JSON.stringify(c));
+  }
   return (c&&c.code&&c.pin)?c:null}catch(e){return null}
 }
-function setCred(code,pin){try{sessionStorage.setItem(CRED_KEY,JSON.stringify({code:code,pin:pin}))}catch(e){}}
-function clearCred(){try{sessionStorage.removeItem(CRED_KEY)}catch(e){}}
+function setCred(code,pin){try{localStorage.setItem(CRED_KEY,JSON.stringify({code:code,pin:pin}))}catch(e){}}
+function clearCred(){try{localStorage.removeItem(CRED_KEY);sessionStorage.removeItem(CRED_KEY)}catch(e){}}
 // كل قراءة/كتابة Supabase تمر عبر الوسيط باعتماد المستخدم الحالي حصرًا.
 async function gatewayCall(action,data,credOverride){
  const cred=credOverride||getCred();
@@ -1694,9 +1700,10 @@ function scheduleHTML(){
 }
 function notifTargetOptions(selected){
  const personSel=selected&&selected.startsWith('person:')?selected.slice(7):null;
- return `<option value="الكل" ${selected==='الكل'?'selected':''}>الكل</option>
- <optgroup label="خدمة محددة">${servicesList().map(sv=>`<option value="${esc(sv)}" ${selected===sv?'selected':''}>${esc(sv)}</option>`).join('')}</optgroup>
- <optgroup label="شخص محدد (خاص)">${db.members.map(x=>`<option value="person:${esc(x.id)}" ${personSel===x.id?'selected':''}>${esc(x.name)} (${x.role==='pastor'?'راعٍ':'عضو'})</option>`).join('')}</optgroup>`;
+ const people=(db.members||[]).filter(x=>x&&x.id).slice().sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'ar'));
+ return `<option value="الكل" ${selected==='الكل'?'selected':''}>الكل</option>`
+  +servicesList().map(sv=>`<option value="${esc(sv)}" ${selected===sv?'selected':''}>خدمة: ${esc(sv)}</option>`).join('')
+  +(people.length?people.map(x=>`<option value="person:${esc(x.id)}" ${personSel===x.id?'selected':''}>خاص: ${esc(x.name||x.code||'عضو')} (${x.role==='pastor'?'راعٍ':'عضو'})</option>`).join(''):'<option value="" disabled>لا أعضاء مسجّلين بعد — أضفهم من شاشة الأعضاء</option>');
 }
 function notifTargetLabel(n){
  if(n.targetPersonId)return 'خاص: '+(memberName(n.targetPersonId)||'شخص لم يعد مسجّلًا');
@@ -2043,7 +2050,7 @@ function settingsHTML(){
  <p class="err" id="pinErr" role="alert"></p>
  <button class="primary" id="changePinBtn">تغيير الرمز</button></div>
  ${standalone?'<p class="note">التطبيق مثبّت على هذا الجهاز.</p>':`<button class="primary" id="installBtn">تثبيت التطبيق على الشاشة الرئيسية</button><p class="note" id="installNote"></p>`}
- <button class="danger" id="logoutBtn">تسجيل خروج</button>`;
+ <p class="note">جلستك تبقى مسجلة على هذا الجهاز عند إعادة فتح التطبيق، ولا تنتهي إلا بهذا الزر.</p><button class="danger" id="logoutBtn">تسجيل خروج</button>`;
 }
 async function renameService(svc,newName,btn){
  newName=(newName||'').trim();
