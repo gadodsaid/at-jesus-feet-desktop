@@ -1,5 +1,5 @@
-const C='at-jesus-feet-desktop-v30';
-const ASSETS=['.','index.html','styles.css?v=30','app.js?v=30','manifest.webmanifest','icons/icon-96.png','icons/icon-144.png','icons/icon-192.png','icons/icon-384.png','icons/icon-512.png','icons/maskable-512.png','icons/apple-touch-icon.png','icons/favicon.ico','icons/favicon-32.png','icons/favicon-16.png'];
+const C='at-jesus-feet-desktop-v31';
+const ASSETS=['.','index.html','styles.css?v=31','app.js?v=31','manifest.webmanifest','icons/icon-96.png','icons/icon-144.png','icons/icon-192.png','icons/icon-384.png','icons/icon-512.png','icons/maskable-512.png','icons/apple-touch-icon.png','icons/favicon.ico','icons/favicon-32.png','icons/favicon-16.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(ASSETS)).then(()=>self.skipWaiting()))});
 self.addEventListener('message',e=>{if(e.data&&e.data.type==='SKIP_WAITING')self.skipWaiting()});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==C).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});

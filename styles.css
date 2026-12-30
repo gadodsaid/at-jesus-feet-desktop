@@ -293,3 +293,9 @@ input:focus,select:focus,textarea:focus{border-color:var(--ui-accent);box-shadow
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}main{animation:none}*{transition:none!important}}
 @media print{.card::before,.auth::before,.appUpdatePanel::before,.auth::after{display:none!important}h2::after{display:none!important}}
 
+
+.targetField{margin:12px 0}.targetLabel{display:block;font-weight:600;margin-bottom:6px}
+.targetList{display:flex;flex-direction:column;gap:8px;max-height:320px;overflow:auto;padding:4px}
+.targetOpt{display:flex;align-items:center;gap:10px;margin:0;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--input);cursor:pointer;font-weight:600}
+.targetOpt input{width:auto;margin:0;flex:none}
+.targetOpt:has(input:checked){border-color:var(--ui-accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--ui-accent) 25%,transparent)}
