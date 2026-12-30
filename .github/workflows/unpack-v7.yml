@@ -1,0 +1,34 @@
+name: نشر الإصدار ٧
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'at-jesus-feet-desktop-v7.zip'
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: فك ضغط حزمة الإصدار ٧ ونشرها استبدالًا فقط
+        run: |
+          set -e
+          rm -rf /tmp/pkg && mkdir -p /tmp/pkg
+          unzip -o -q 'at-jesus-feet-desktop-v7.zip' -d /tmp/pkg
+          src=/tmp/pkg
+          if [ ! -f "$src/index.html" ]; then
+            inner=$(find /tmp/pkg -mindepth 2 -maxdepth 3 -name index.html | head -n 1)
+            test -n "$inner"
+            src=$(dirname "$inner")
+          fi
+          test -f "$src/app.js"
+          grep -R -q "الإصدار ٧" "$src"
+          grep -q "APP_VERSION=7" "$src/app.js"
+          cp -a "$src"/. ./
+          rm -f 'at-jesus-feet-desktop-v7.zip' .github/workflows/unpack-v7.yml
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git commit -m 'نشر الإصدار ٧'
+          git push
