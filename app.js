@@ -1,11 +1,11 @@
 const KEY='at-jesus-feet-v1';
-const APP_VERSION=8; // بصمة الإصدار الظاهرة «الإصدار ٨» بقرار المستخدم في 2026-12-30: أي تحديث لتطبيقات الكنائس يأخذ الرقم ٢ ويزداد مع كل تحديث
+const APP_VERSION=9; // بصمة الإصدار الظاهرة «الإصدار ٩» بقرار المستخدم في 2026-12-30: أي تحديث لتطبيقات الكنائس يأخذ الرقم ٢ ويزداد مع كل تحديث
 const APP_MARK='B.C.H'; // Baptist Church Homs
 function versionStamp(){return 'الإصدار '+String(APP_VERSION).replace(/\d/g,d=>'٠١٢٣٤٥٦٧٨٩'[d])+' · '+APP_MARK}
 function versionFooterHTML(){return `<footer class="versionFooter">${versionStamp()}</footer>`}
 
 /* ---------- تحديث التطبيق إلى أحدث إصدار ---------- */
-const APP_BUILD=32; // رقم البناء الداخلي: يجب أن يطابق ?v= في index.html ونسخة عامل الخدمة، ويُرفع مع كل نشر
+const APP_BUILD=33; // رقم البناء الداخلي: يجب أن يطابق ?v= في index.html ونسخة عامل الخدمة، ويُرفع مع كل نشر
 const APP_UPDATE_PENDING_KEY='at-jesus-feet-pending-update';
 let appUpdateState={phase:'idle',message:'اضغط الزر للتحقق من وجود تحديث جديد.',remoteBuild:null,remoteStamp:'',checkedAt:null,justUpdated:false};
 let appUpdatePromise=null;
@@ -975,9 +975,9 @@ async function notifyPastorOfMemberAction(req){
 }
 let syncedPushProcessing=false;
 async function processSyncedPushRequests(){
- if(syncedPushProcessing||!isPastor()||pushKeyStatus()!=='ready')return {sent:0,kept:0};
+ if(syncedPushProcessing||!isPastor())return {sent:0,kept:0};
  const now=Date.now();
- const due=(db.pushRequests||[]).filter(req=>req&&req.status!=='sent'&&
+ const due=(db.pushRequests||[]).filter(req=>req&&req.status!=='sent'&&['member-reply','duty-response'].includes(req.kind)&&
   (!req.nextAttemptAt||new Date(req.nextAttemptAt).getTime()<=now)&&
   (!req.claimedAt||now-new Date(req.claimedAt).getTime()>120000||req.claimedBy===pushDeviceId()));
  if(!due.length)return {sent:0,kept:0};
@@ -985,6 +985,19 @@ async function processSyncedPushRequests(){
  let sent=0,kept=0,lastText='';
  try{
   for(const req of due){
+   const relay=await relayPastorPushRequest(req);
+   if(relay.ok){
+    req.status='sent';req.sentAt=nowISO();req._u=req.sentAt;req.claimedBy=null;req.claimedAt=null;req.lastError=null;sent++;
+    lastText='نجح إشعار الراعي الفوري بردّ العضو عبر الوسيط الخادمي'+(relay.recipients!==null&&relay.recipients!==undefined?' (المستلمون: '+relay.recipients+')':'')+'.';
+    persist();await save();continue;
+   }
+   if(relay.reason==='network'||pushKeyStatus()!=='ready'){
+    req.status='pending';req.claimedBy=null;req.claimedAt=null;req.attempts=(req.attempts||0)+1;
+    req.nextAttemptAt=new Date(Date.now()+Math.min(3600000,300000*req.attempts)).toISOString();
+    req.lastError='تعذّر الوسيط الفوري: '+(relay.detail||relay.reason||'');req._u=nowISO();kept++;
+    lastText='تعذّر إشعار الراعي الفوري بردّ العضو: '+req.lastError+' الرد محفوظ داخل التطبيق وسيُعاد تلقائيًا.';
+    persist();await save();continue;
+   }
    req.status='processing';req.claimedBy=pushDeviceId();req.claimedAt=nowISO();req._u=req.claimedAt;persist();
    await save();
    const codes=pastorPushCodes();
@@ -2314,9 +2327,15 @@ function bind(cur){
   if(!person){toast('هذا العضو لم يعد موجودًا.','err');notifyMemberId=null;render(true);return}
   const nowN=nowISO();const notifId=uid();
   db.notifications.push({id:notifId,target:'شخص محدد',targetPersonId:person.id,text:text,at:nowN,_u:nowN,replies:[]});
+  const notifReq=queuePastorPushRequest('pastor-notification',{sourceId:notifId,notificationId:notifId,text:text});
   notifyMemberId=null;
   await saveAndReport(el,'تم إرسال الإشعار إلى '+person.name+' بنجاح.');
-  const pushRes=await deliverPush(notifId,'person:'+person.id,text,person.code,'للشخص المحدد');
+  let pushRes=await notifyPastorOfMemberAction(notifReq);
+  if(pushRes.ok){recordPushResult(true,'نجح الإرسال الفوري للشخص المحدد عبر الوسيط الخادمي'+(pushRes.recipients!==null&&pushRes.recipients!==undefined?' (المستلمون: '+pushRes.recipients+')':'')+'.')}
+  else if(pushRes.reason!=='network'){
+   pushRes=await deliverPush(notifId,'person:'+person.id,text,person.code,'للشخص المحدد');
+   if(pushRes.ok){const cur=(db.pushRequests||[]).find(x=>x.id===notifReq.id);if(cur){cur.status='sent';cur.sentAt=nowISO();cur._u=cur.sentAt;cur.lastError=null;persist();await save()}}
+  }else{recordPushResult(false,'تعذّر تأكيد الإرسال الفوري للشخص المحدد عبر الوسيط: '+(pushRes.detail||pushRes.reason||'')+' حُفظ الإشعار وطلب الإشعار الفوري وسيُعاد تلقائيًا.')}
   toast(lastPushResult.text,pushRes.ok?'ok':'warn');
   render();
  }));
