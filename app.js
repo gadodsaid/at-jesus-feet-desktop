@@ -5,7 +5,7 @@ function versionStamp(){return 'الإصدار '+String(APP_VERSION).replace(/\d
 function versionFooterHTML(){return `<footer class="versionFooter">${versionStamp()}</footer>`}
 
 /* ---------- تحديث التطبيق إلى أحدث إصدار ---------- */
-const APP_BUILD=20; // رقم البناء الداخلي: يجب أن يطابق ?v= في index.html ونسخة عامل الخدمة، ويُرفع مع كل نشر
+const APP_BUILD=21; // رقم البناء الداخلي: يجب أن يطابق ?v= في index.html ونسخة عامل الخدمة، ويُرفع مع كل نشر
 const APP_UPDATE_PENDING_KEY='at-jesus-feet-pending-update';
 let appUpdateState={phase:'idle',message:'اضغط الزر للتحقق من وجود تحديث جديد.',remoteBuild:null,remoteStamp:'',checkedAt:null,justUpdated:false};
 let appUpdatePromise=null;
@@ -208,7 +208,7 @@ function nowISO(){return new Date().toISOString()}
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,10)}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function defaultServices(){return DEFAULT_SERVICES.map((name,i)=>({id:'svc-'+i,name:name,_u:null}))}
-function seed(){return {pastor:null,members:[],services:defaultServices(),deletedServices:[],settings:{churchName:'الكنيسة المعمدانية الإنجيلية — باب السباع',roleServices:{},_u:null},schedule:{month:currentMonth(),months:{},_u:null},notifications:[],gallery:[],deletedGallery:[],deletedMembers:[],deletedNotifs:[],deletedReplies:[],session:null,_rev:0}}
+function seed(){return {pastor:null,members:[],services:defaultServices(),deletedServices:[],settings:{churchName:'الكنيسة المعمدانية الإنجيلية — باب السباع',roleServices:{},_u:null},schedule:{month:currentMonth(),months:{},_u:null},notifications:[],gallery:[],deletedGallery:[],deletedMembers:[],deletedNotifs:[],deletedReplies:[],pushRequests:[],deletedPushRequests:[],session:null,_rev:0}}
 function servicesList(){return (db.services||[]).map(x=>x.name)}
 function churchName(){return (db.settings&&db.settings.churchName)||'الكنيسة المعمدانية الإنجيلية — باب السباع'}
 function currentMonth(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')}
@@ -241,6 +241,9 @@ function normalize(d){
  if(!Array.isArray(out.deletedMembers))out.deletedMembers=[];
  if(!Array.isArray(out.deletedNotifs))out.deletedNotifs=[];
  if(!Array.isArray(out.deletedReplies))out.deletedReplies=[];
+ if(!Array.isArray(out.pushRequests))out.pushRequests=[];
+ out.pushRequests=out.pushRequests.filter(x=>x&&x.id&&x.text).map(x=>Object.assign({kind:'member-reply',sourceId:null,notificationId:null,fromMemberId:null,fromName:'',at:null,_u:null,status:'pending',claimedBy:null,claimedAt:null,attempts:0,nextAttemptAt:null,lastError:null,sentAt:null},x,{text:String(x.text).slice(0,300),status:x.status==='sent'?'sent':'pending'})).sort((a,b)=>new Date(a.at||0)-new Date(b.at||0)).slice(-50);
+ if(!Array.isArray(out.deletedPushRequests))out.deletedPushRequests=[];
  if(!out.schedule||typeof out.schedule!=='object')out.schedule=base.schedule;
  if(!validMonth(out.schedule.month))out.schedule.month=currentMonth();
  if(!out.schedule.months||typeof out.schedule.months!=='object')out.schedule.months={};
@@ -647,6 +650,108 @@ async function deliverPush(notifId,target,text,personCode,destLabel){
  }
  return res;
 }
+
+/* ---------- رد العضو إلى الراعي: وسيط خادمي + احتياطي جهاز الراعي ----------
+   مفتاح OneSignal REST سرّي ويبقى على جهاز الراعي/في سرّ الوسيط الخادمي،
+   فلا يستطيع جهاز العضو الإرسال به مباشرة. لذلك يُحفظ مع الرد طلب إشعار
+   متزامن للراعي، ثم يُطلب من Supabase Edge Function إرساله فورًا بالمفتاح
+   المحفوظ سرًا عندها. إن لم يكن الوسيط منشورًا بعد، يبقى الطلب منتظرًا
+   ويعالجه جهاز الراعي (الذي عنده المفتاح) عند أول مزامنة/فتح. */
+const PUSH_RELAY_FUNCTION='at-jesus-feet-reply-push';
+const PUSH_DEVICE_KEY='at-jesus-feet-push-device-id';
+function pushDeviceId(){
+ try{
+  let v=localStorage.getItem(PUSH_DEVICE_KEY);
+  if(!v){v=uid();localStorage.setItem(PUSH_DEVICE_KEY,v)}
+  return v;
+ }catch(e){return 'device'}
+}
+function pastorPushCodes(){
+ const codes=[];
+ if(db.pastor&&db.pastor.code)codes.push(String(db.pastor.code));
+ (db.members||[]).filter(x=>x.role==='pastor'&&x.code).forEach(x=>codes.push(String(x.code)));
+ return [...new Set(codes)];
+}
+function queuePastorPushRequest(kind,details){
+ if(!Array.isArray(db.pushRequests))db.pushRequests=[];
+ const id=kind+'-'+details.sourceId;
+ let req=db.pushRequests.find(x=>x.id===id);
+ if(req&&req.status==='sent')return req;
+ const now=nowISO();
+ req=Object.assign(req||{},{id:id,kind:kind,sourceId:details.sourceId,notificationId:details.notificationId||null,
+  fromMemberId:details.fromMemberId||null,fromName:details.fromName||'',text:String(details.text||'').slice(0,300),
+  at:(req&&req.at)||now,_u:now,status:'pending',claimedBy:null,claimedAt:null,attempts:(req&&req.attempts)||0,
+  nextAttemptAt:null,lastError:null});
+ if(!db.pushRequests.some(x=>x.id===id))db.pushRequests.push(req);
+ db.pushRequests=db.pushRequests.slice(-50);
+ return req;
+}
+function pushAppUrl(){
+ try{
+  if(typeof currentChurchLink==='function')return currentChurchLink();
+ }catch(e){}
+ return location.origin+appBasePath();
+}
+async function relayPastorPushRequest(req){
+ if(!req||!ROW_ID)return {ok:false,reason:'no-row'};
+ try{
+  const r=await fetch(SB_URL+'/functions/v1/'+PUSH_RELAY_FUNCTION,{method:'POST',headers:sbHeaders(),
+   body:JSON.stringify({rowId:ROW_ID,requestId:req.id,appUrl:pushAppUrl()})});
+  const data=await r.json().catch(()=>({}));
+  if(r.ok&&data.ok)return {ok:true,recipients:(typeof data.recipients==='number'?data.recipients:null),duplicate:!!data.duplicate};
+  return {ok:false,reason:data.reason||('http-'+r.status),detail:data.detail||data.error||('HTTP '+r.status)};
+ }catch(e){
+  return {ok:false,reason:'network',detail:(e&&e.message)?e.message:String(e)};
+ }
+}
+async function notifyPastorOfMemberAction(req){
+ const relay=await relayPastorPushRequest(req);
+ if(relay.ok){
+  const cur=(db.pushRequests||[]).find(x=>x.id===req.id);
+  if(cur){cur.status='sent';cur.sentAt=nowISO();cur._u=cur.sentAt;cur.claimedBy=null;cur.claimedAt=null;cur.lastError=null;persist();save()}
+  return relay;
+ }
+ // لا نُخفي الفشل ولا نكشف مفتاحًا للعضو: الطلب المتزامن يبقى لجهاز الراعي
+ const cur=(db.pushRequests||[]).find(x=>x.id===req.id);
+ if(cur){cur.lastError='تعذّر الوسيط الفوري: '+(relay.detail||relay.reason||'');cur._u=nowISO();persist();save()}
+ return relay;
+}
+let syncedPushProcessing=false;
+async function processSyncedPushRequests(){
+ if(syncedPushProcessing||!isPastor()||pushKeyStatus()!=='ready')return {sent:0,kept:0};
+ const now=Date.now();
+ const due=(db.pushRequests||[]).filter(req=>req&&req.status!=='sent'&&
+  (!req.nextAttemptAt||new Date(req.nextAttemptAt).getTime()<=now)&&
+  (!req.claimedAt||now-new Date(req.claimedAt).getTime()>120000||req.claimedBy===pushDeviceId()));
+ if(!due.length)return {sent:0,kept:0};
+ syncedPushProcessing=true;
+ let sent=0,kept=0,lastText='';
+ try{
+  for(const req of due){
+   req.status='processing';req.claimedBy=pushDeviceId();req.claimedAt=nowISO();req._u=req.claimedAt;persist();
+   await save();
+   const codes=pastorPushCodes();
+   let recipients=0,lastRes=null;
+   for(const code of codes){
+    lastRes=await sendPushNotification('شخص محدد',req.text,code);
+    if(lastRes.ok)recipients+=(typeof lastRes.recipients==='number'?lastRes.recipients:1);
+   }
+   if(recipients>0){
+    req.status='sent';req.sentAt=nowISO();req._u=req.sentAt;req.claimedBy=null;req.claimedAt=null;req.lastError=null;sent++;
+    lastText='نجح إشعار الراعي الفوري بردّ العضو (المستلمون: '+recipients+').';
+   }else{
+    req.status='pending';req.claimedBy=null;req.claimedAt=null;req.attempts=(req.attempts||0)+1;
+    req.nextAttemptAt=new Date(Date.now()+Math.min(3600000,300000*req.attempts)).toISOString();
+    req.lastError=(lastRes&&(lastRes.detail||lastRes.reason))||'لا مستلم فوري للراعي بعد.';
+    req._u=nowISO();kept++;
+    lastText='تعذّر إشعار الراعي الفوري بردّ العضو: '+req.lastError+' الرد محفوظ داخل التطبيق وسيُعاد تلقائيًا.';
+   }
+   persist();await save();
+  }
+ }finally{syncedPushProcessing=false}
+ if(lastText)recordPushResult(sent>0&&kept===0,lastText);
+ return {sent:sent,kept:kept};
+}
 function pushKeySetupHTML(suffix,compact){
  if(!isPastor())return '';
  const status=pushKeyStatus();
@@ -747,7 +852,8 @@ function bindPushButtons(){
    if(input)input.value='';
    toast(verified?'تحققت الخدمة من المفتاح وحُفظ على هذا الجهاز فقط ✓':'حُفظ المفتاح على هذا الجهاز، لكن تعذّر التحقق منه الآن لضعف الاتصال. جرّب الإشعار التجريبي.',verified?'ok':'warn');
    const retry=await retryPendingPush(false);
-   if(retry.sent)toast('أُرسل '+retry.sent+' إشعار فوري كان بانتظار حفظ المفتاح ✓');
+   const syncedRetry=await processSyncedPushRequests();
+   if(retry.sent||syncedRetry.sent)toast('أُرسل '+(retry.sent+syncedRetry.sent)+' إشعار فوري كان بانتظار حفظ المفتاح ✓');
    render(true);
   },'جارٍ التحقق…');
  });
@@ -856,6 +962,18 @@ function mergeInto(remote){
  out.notifications=Object.values(notifMap)
   .filter(n=>{const tomb=out.deletedNotifs.find(t=>t.id===n.id);return !tomb||new Date(n.at||0)>new Date(tomb.at)})
   .sort((a,b)=>new Date(a.at||0)-new Date(b.at||0));
+ // طلبات إشعار الراعي بردّ العضو: اتحاد بالمعرّف، والأحدث يغلب، والحذف بشواهد
+ const pushReqMap={};
+ (out.pushRequests||[]).forEach(x=>pushReqMap[x.id]=x);
+ (local.pushRequests||[]).forEach(x=>{
+  const r=pushReqMap[x.id];
+  if(!r||new Date(x._u||x.at||0)>new Date(r._u||r.at||0))pushReqMap[x.id]=x;
+ });
+ out.deletedPushRequests=mergeTombstones(out.deletedPushRequests,local.deletedPushRequests);
+ out.pushRequests=Object.values(pushReqMap).filter(x=>{
+  const tomb=out.deletedPushRequests.find(t=>t.id===x.id);
+  return !tomb||new Date(x._u||x.at||0)>new Date(tomb.at);
+ }).sort((a,b)=>new Date(a.at||0)-new Date(b.at||0)).slice(-50);
  // صور وجداول: اتحاد بالمعرّف، الأحدث يغلب، والحذف بشواهد
  const galleryMap={};
  (out.gallery||[]).forEach(g=>galleryMap[g.id]=g);
@@ -927,6 +1045,7 @@ async function syncFromRemote(){
  const fileEl=document.getElementById('galleryFile');
  const fileChosen=!!(fileEl&&fileEl.files&&fileEl.files.length);
  if(!(ae&&ae.tagName==='SELECT')&&!fileChosen)render(true);
+ processSyncedPushRequests().then(r=>{if(r&&r.sent)render(true)});
  return pulled;
 }
 /* ---------- واجهة مساعدة ---------- */
@@ -1802,9 +1921,16 @@ function bind(cur){
    toast('هذه المناسبة لم تعد معيّنة لك.','warn');render();return;
   }
   if(!row.responses)row.responses={};
-  row.responses[el.dataset.role]={memberId:db.session.id,status:el.dataset.duty,reason:reason,at:nowISO()};
-  row._u=nowISO();
+  const dutyAt=nowISO();
+  row.responses[el.dataset.role]={memberId:db.session.id,status:el.dataset.duty,reason:reason,at:dutyAt};
+  row._u=dutyAt;
+  const dutyMember=me();
+  const dutyReq=queuePastorPushRequest('duty-response',{sourceId:monthKey+'-'+row.date+'-'+el.dataset.role+'-'+db.session.id+'-'+dutyAt,
+   fromMemberId:db.session.id,fromName:dutyMember?dutyMember.name:'',
+   text:'ردّ '+(dutyMember?dutyMember.name:'عضو')+' على مناسبة '+dateLabel(row.date)+' ('+el.dataset.role+'): '+(el.dataset.duty==='confirmed'?'تأكيد الحضور ✓':'اعتذار'+(reason?' — '+reason:''))});
   await saveAndReport(el,el.dataset.duty==='confirmed'?'تم تأكيد حضورك، وصل الرد إلى الراعي.':'تم إرسال اعتذارك إلى الراعي.');
+  const dutyRelay=await notifyPastorOfMemberAction(dutyReq);
+  if(!dutyRelay.ok)toast('حُفظ ردّك، وإشعار الراعي الفوري بانتظار الوسيط أو مزامنة جهاز الراعي.','warn');
   render(true);
  }));
  const send=document.getElementById('sendNotif');
@@ -1839,8 +1965,15 @@ function bind(cur){
   if(!n){toast('هذا الإشعار لم يعد موجودًا.','warn');render();return}
   const m=me();
   if(!n.replies)n.replies=[];
-  const nowR=nowISO();n.replies.push({id:uid(),memberId:isPastor()?'pastor':db.session.id,name:isPastor()?m.name+' (الراعي)':m.name,text:text,at:nowR,_u:nowR});
+  const nowR=nowISO();const replyId=uid();
+  n.replies.push({id:replyId,memberId:isPastor()?'pastor':db.session.id,name:isPastor()?m.name+' (الراعي)':m.name,text:text,at:nowR,_u:nowR});
+  const pastorReq=isPastor()?null:queuePastorPushRequest('member-reply',{sourceId:replyId,notificationId:n.id,
+   fromMemberId:db.session.id,fromName:m.name,text:'ردّ '+m.name+': '+text});
   await saveAndReport(el,'تم إرسال الرد بنجاح.');
+  if(pastorReq){
+   const relay=await notifyPastorOfMemberAction(pastorReq);
+   toast(relay.ok?'وصل ردّك، وأُرسل إشعار فوري إلى الراعي ✓':'حُفظ ردّك، وإشعار الراعي الفوري بانتظار الوسيط أو مزامنة جهاز الراعي.',relay.ok?'ok':'warn');
+  }
   if(isPastor()){
    const pp=n.targetPersonId?db.members.find(x=>x.id===n.targetPersonId):null;
    const rTarget=n.targetPersonId?'person:'+n.targetPersonId:n.target;
@@ -1904,6 +2037,9 @@ function bind(cur){
   if(!isPastor()&&r.memberId!==db.session.id){toast('لا تقدر حذف رد غيرك.','err');return}
   n.replies=n.replies.filter(x=>x.id!==rid);
   db.deletedReplies.push({id:rid,at:nowISO()});
+  db.pushRequests=(db.pushRequests||[]).filter(x=>x.sourceId!==rid);
+  if(!Array.isArray(db.deletedPushRequests))db.deletedPushRequests=[];
+  db.deletedPushRequests.push({id:'member-reply-'+rid,at:nowISO()});
   if(editReplyId===rid)editReplyId=null;
   await saveAndReport(el,'تم حذف الرد.');render(true);
  }));
