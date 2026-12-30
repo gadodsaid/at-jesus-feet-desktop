@@ -1,5 +1,6 @@
 name: unpack-v1
 on:
+  workflow_dispatch:
   push:
     paths:
       - 'at-jesus-feet-desktop-v1.zip'
@@ -18,7 +19,7 @@ jobs:
           unzip -q at-jesus-feet-desktop-v1.zip -d /tmp/unpack-v1
           echo 'قائمة ملفات الحزمة:'
           find /tmp/unpack-v1 -type f | sort
-          grep -RInE 'الإصدار ١([^٠-٩0-9]|$)|APP_VERSION=1([^0-9]|$)' /tmp/unpack-v1 || { echo 'لم تُوجد بصمة الإصدار ١'; exit 1; }
+          grep -RInE 'الإصدار ١([^٠١٢٣٤٥٦٧٨٩0-9]|$)|APP_VERSION=1([^0-9]|$)' /tmp/unpack-v1 || { echo 'لم تُوجد بصمة الإصدار ١'; exit 1; }
           cp -a /tmp/unpack-v1/. .
           rm -f at-jesus-feet-desktop-v1.zip .github/workflows/unpack-v1.yml
           git config user.name 'github-actions[bot]'
