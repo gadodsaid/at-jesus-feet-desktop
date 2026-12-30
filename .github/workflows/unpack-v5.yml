@@ -1,0 +1,21 @@
+name: unpack-v5
+on:
+  push:
+    paths: ['at-jesus-feet-desktop-v5.zip']
+permissions:
+  contents: write
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack and commit
+        run: |
+          unzip -o at-jesus-feet-desktop-v5.zip
+          grep -q 'الإصدار ٥' app.js README.md
+          rm -f at-jesus-feet-desktop-v5.zip at-jesus-feet-desktop-v4.zip .github/workflows/unpack-v5.yml .github/workflows/unpack-v4.yml
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git commit -m 'نشر الإصدار ٥'
+          git push
