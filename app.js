@@ -5,7 +5,7 @@ function versionStamp(){return 'الإصدار '+String(APP_VERSION).replace(/\d
 function versionFooterHTML(){return `<footer class="versionFooter">${versionStamp()}</footer>`}
 
 /* ---------- تحديث التطبيق إلى أحدث إصدار ---------- */
-const APP_BUILD=18; // رقم البناء الداخلي: يجب أن يطابق ?v= في index.html ونسخة عامل الخدمة، ويُرفع مع كل نشر
+const APP_BUILD=19; // رقم البناء الداخلي: يجب أن يطابق ?v= في index.html ونسخة عامل الخدمة، ويُرفع مع كل نشر
 const APP_UPDATE_PENDING_KEY='at-jesus-feet-pending-update';
 let appUpdateState={phase:'idle',message:'اضغط الزر للتحقق من وجود تحديث جديد.',remoteBuild:null,remoteStamp:'',checkedAt:null,justUpdated:false};
 let appUpdatePromise=null;
@@ -291,7 +291,7 @@ const APPEARANCE_PALETTES=[
  {id:'burgundy',label:'العنابي والذهبي',primary:'#4a1630',accent:'#d9a441'},
  {id:'teal',label:'الفيروزي والذهبي',primary:'#073f45',accent:'#e0b84f'},
  {id:'purple',label:'البنفسجي والذهبي',primary:'#34235c',accent:'#e3b341'},
- {id:'blackgold',label:'نور المذبح · أسود وذهبي',desc:'هيبة الأسود وبريق الذهب',primary:'#090705',accent:'#d4af37',swatchPrimary:'linear-gradient(135deg,#000000,#211a10 58%,#6b4d12)',swatchAccent:'linear-gradient(135deg,#b8860b,#f4d878 52%,#c99700)'},
+ {id:'blackgold',label:'أسود وذهبي',desc:'هيبة الأسود وبريق الذهب',primary:'#090705',accent:'#d4af37',swatchPrimary:'linear-gradient(135deg,#000000,#211a10 58%,#6b4d12)',swatchAccent:'linear-gradient(135deg,#b8860b,#f4d878 52%,#c99700)'},
  {id:'burgundywhite',label:'كرمة العهد · خمري وأبيض',desc:'عمق الخمري ونقاء الأبيض',primary:'#430b1b',accent:'#ffffff',swatchPrimary:'linear-gradient(135deg,#260612,#4d0d20 55%,#7a1e35)',swatchAccent:'linear-gradient(135deg,#ffffff,#f3d7de)'}
 ];
 function loadAppearance(){

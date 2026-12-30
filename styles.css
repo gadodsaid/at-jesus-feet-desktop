@@ -55,7 +55,7 @@
  --bg:#120d24;--surface:#201735;--surface-soft:#1a122e;--text:#f5f1ff;--muted:#c9bfe2;
  --border:#44365f;--primary:#17102d;--primary-muted:#ddd3f5;--accent:#ecc15f;
  --accent-text:#2a1d45;--link:#f2cd72;--input-bg:#180f2d;--highlight:#3d3217;
-
+}
 :root[data-palette="blackgold"]{
  --bg:#f7efdc;--surface:#fffdf7;--surface-soft:#f1e4c6;--text:#171106;--muted:#5f5138;
  --border:#d8c28c;--primary:#090705;--primary-text:#fff8e7;--primary-muted:#e8d9b5;
