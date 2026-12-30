@@ -5,7 +5,7 @@ function versionStamp(){return 'الإصدار '+String(APP_VERSION).replace(/\d
 function versionFooterHTML(){return `<footer class="versionFooter">${versionStamp()}</footer>`}
 
 /* ---------- تحديث التطبيق إلى أحدث إصدار ---------- */
-const APP_BUILD=35; // رقم البناء الداخلي: يجب أن يطابق ?v= في index.html ونسخة عامل الخدمة، ويُرفع مع كل نشر
+const APP_BUILD=36; // رقم البناء الداخلي: يجب أن يطابق ?v= في index.html ونسخة عامل الخدمة، ويُرفع مع كل نشر
 const APP_UPDATE_PENDING_KEY='at-jesus-feet-pending-update';
 let appUpdateState={phase:'idle',message:'اضغط الزر للتحقق من وجود تحديث جديد.',remoteBuild:null,remoteStamp:'',checkedAt:null,justUpdated:false};
 let appUpdatePromise=null;
@@ -523,6 +523,7 @@ let sessionGen=0; // يبطل نبضات الحضور بعد الخروج
 let authGate=null; // null=بوابة الدخول | 'pastor'=دخول الراعي | 'member'=دخول العضو
 let authError=''; // تبقى رسالة خطأ الدخول ظاهرة رغم إعادة الرسم بالمزامنة
 let editNotifId=null,editReplyId=null;
+let pendingGalleryFile=null,pendingGalleryPreview=''; // الصورة المختارة محفوظة بالذاكرة حتى لا تمسحها إعادة رسم بالخلفية
 function setAuthError(msg){authError=msg;const e=document.getElementById('authErr');if(e)e.textContent=msg}
 const busyActions=new Set();
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;render(true)});
@@ -1799,6 +1800,7 @@ function galleryHTML(){
  ${isPastor()?`<div class="card"><h3>إضافة صورة أو جدول</h3>
  <label>عنوان الصورة<input id="galleryTitle" maxlength="80" placeholder="مثال: جدول خدمة آحاد كانون الثاني"></label>
  <label>الصورة من الجهاز<input id="galleryFile" type="file" accept="image/*"></label>
+ <div id="galleryChosen">${pendingGalleryFile?`<p class="note">الصورة المختارة: ${esc(pendingGalleryFile.name)} ✓ جاهزة للرفع.</p>${pendingGalleryPreview?`<img src="${pendingGalleryPreview}" alt="معاينة الصورة المختارة" style="max-width:100%;max-height:220px;border-radius:12px;display:block;margin:6px 0">`:''}<button class="small" id="clearGalleryFileBtn" type="button">إلغاء اختيار الصورة</button>`:''}</div>
  <p class="note">تُضغط الصورة تلقائيًا قبل الحفظ. الحد الأقصى ${MAX_GALLERY_ITEMS} صورة في المعرض، حتى لا تثقل المزامنة.</p>
  <p class="err" id="galleryErr" role="alert"></p>
  <button class="primary" id="addGalleryBtn">رفع الصورة</button></div>`:''}
@@ -2450,12 +2452,30 @@ function bind(cur){
   await saveAndReport(el,'تم حذف الرد.');render(true);
  }));
 
+ const galleryFileEl=document.getElementById('galleryFile');
+ if(galleryFileEl){
+  const onGalleryFile=()=>{
+   const f=galleryFileEl.files&&galleryFileEl.files[0];
+   if(!f)return;
+   pendingGalleryFile=f;
+   if(pendingGalleryPreview)URL.revokeObjectURL(pendingGalleryPreview);
+   try{pendingGalleryPreview=URL.createObjectURL(f)}catch(e){pendingGalleryPreview=''}
+   const chosen=document.getElementById('galleryChosen');
+   if(chosen)chosen.innerHTML='<p class="note">الصورة المختارة: '+esc(f.name)+' ✓ جاهزة للرفع.</p>'+(pendingGalleryPreview?'<img src="'+pendingGalleryPreview+'" alt="معاينة الصورة المختارة" style="max-width:100%;max-height:220px;border-radius:12px;display:block;margin:6px 0">':'')+'<button class="small" id="clearGalleryFileBtn" type="button">إلغاء اختيار الصورة</button>';
+   const clr=document.getElementById('clearGalleryFileBtn');
+   if(clr)clr.onclick=()=>{pendingGalleryFile=null;if(pendingGalleryPreview)URL.revokeObjectURL(pendingGalleryPreview);pendingGalleryPreview='';render(true)};
+  };
+  galleryFileEl.addEventListener('change',onGalleryFile);
+  galleryFileEl.addEventListener('input',onGalleryFile);
+ }
+ const clearGalleryFile=document.getElementById('clearGalleryFileBtn');
+ if(clearGalleryFile)clearGalleryFile.onclick=()=>{pendingGalleryFile=null;if(pendingGalleryPreview)URL.revokeObjectURL(pendingGalleryPreview);pendingGalleryPreview='';render(true)};
  const addGallery=document.getElementById('addGalleryBtn');
  if(addGallery)addGallery.onclick=()=>guard('addGallery',addGallery,async()=>{
   if(!isPastor()){toast('الرفع للراعي فقط.','err');return}
   const title=document.getElementById('galleryTitle').value.trim();
   const fileEl=document.getElementById('galleryFile');
-  const file=fileEl&&fileEl.files&&fileEl.files[0];
+  const file=pendingGalleryFile||(fileEl&&fileEl.files&&fileEl.files[0]);
   const gerr=document.getElementById('galleryErr');
   const fail=msg=>{if(gerr)gerr.textContent=msg;toast(msg,'err')};
   if(!title){fail('اكتب عنوان الصورة أولًا.');return}
@@ -2469,6 +2489,7 @@ function bind(cur){
   const nowG=nowISO();
   db.gallery.push({id:uid(),title:title,dataUrl:dataUrl,at:nowG,_u:nowG});
   await saveAndReport(addGallery,'تم رفع الصورة، صارت ظاهرة للكل.');
+  pendingGalleryFile=null;if(pendingGalleryPreview)URL.revokeObjectURL(pendingGalleryPreview);pendingGalleryPreview='';
   render();
  });
  document.querySelectorAll('[data-save-gallery]').forEach(el=>el.onclick=()=>guard('saveGallery'+el.dataset.saveGallery,el,async()=>{
