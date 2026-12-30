@@ -1,11 +1,11 @@
 const KEY='at-jesus-feet-v1';
-const APP_VERSION=9; // بصمة الإصدار الظاهرة «الإصدار ٩» بقرار المستخدم في 2026-12-30: أي تحديث لتطبيقات الكنائس يأخذ الرقم ٢ ويزداد مع كل تحديث
+const APP_VERSION=10; // بصمة الإصدار الظاهرة «الإصدار ١٠» بقرار المستخدم في 2026-12-30: أي تحديث لتطبيقات الكنائس يأخذ الرقم ٢ ويزداد مع كل تحديث
 const APP_MARK='B.C.H'; // Baptist Church Homs
 function versionStamp(){return 'الإصدار '+String(APP_VERSION).replace(/\d/g,d=>'٠١٢٣٤٥٦٧٨٩'[d])+' · '+APP_MARK}
 function versionFooterHTML(){return `<footer class="versionFooter">${versionStamp()}</footer>`}
 
 /* ---------- تحديث التطبيق إلى أحدث إصدار ---------- */
-const APP_BUILD=33; // رقم البناء الداخلي: يجب أن يطابق ?v= في index.html ونسخة عامل الخدمة، ويُرفع مع كل نشر
+const APP_BUILD=34; // رقم البناء الداخلي: يجب أن يطابق ?v= في index.html ونسخة عامل الخدمة، ويُرفع مع كل نشر
 const APP_UPDATE_PENDING_KEY='at-jesus-feet-pending-update';
 let appUpdateState={phase:'idle',message:'اضغط الزر للتحقق من وجود تحديث جديد.',remoteBuild:null,remoteStamp:'',checkedAt:null,justUpdated:false};
 let appUpdatePromise=null;
@@ -565,8 +565,6 @@ function setAppearance(patch){
  appearance=Object.assign({},appearance,patch);
  applyAppearance(true);
  render(true);
- const palette=APPEARANCE_PALETTES.find(p=>p.id===appearance.palette);
- toast('حُفظ المظهر على هذا الجهاز: '+(appearance.mode==='dark'?'غامق':'فاتح')+' · '+(palette?palette.label:'')+'.');
 }
 function appearanceSettingsHTML(){
  return `<div class="card"><h3>المظهر</h3>
@@ -1327,6 +1325,7 @@ async function syncFromRemote(){
  return pulled;
 }
 /* ---------- واجهة مساعدة ---------- */
+function hideToast(){const t=document.getElementById('toast');if(t){clearTimeout(t._h);t.className='toast'}}
 function toast(text,type){
  let t=document.getElementById('toast');
  if(!t){t=document.createElement('div');t.id='toast';t.setAttribute('role','status');t.setAttribute('aria-live','polite');document.body.appendChild(t)}
@@ -1376,9 +1375,10 @@ function roleServiceName(role){
 function visibleServiceMembers(name){
  return canSeeService(name)?db.members.filter(x=>x.services.includes(name)):[];
 }
-function nav(screen,params){stack.push(Object.assign({screen:screen},params||{}));render()}
-function back(){if(stack.length>1)stack.pop();render()}
+function nav(screen,params){hideToast();stack.push(Object.assign({screen:screen},params||{}));render()}
+function back(){hideToast();if(stack.length>1)stack.pop();render()}
 function goTab(screen){
+ hideToast();
  stack=[{screen:screen}];
  syncFromRemote(); // أحدث بيانات عند فتح كل قسم، لا انتظار الدورة
  if(screen==='notifications')markNotifsSeen();
