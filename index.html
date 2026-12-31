@@ -1,41 +1,205 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-theme="light" data-palette="classic">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>عند قدمي يسوع — Windows</title>
-<meta name="theme-color" content="#0b2440">
-<meta name="description" content="تنظيم خدمة الكنيسة المعمدانية الإنجيلية — باب السباع">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icons/favicon.ico" sizes="any">
-<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
-<link rel="icon" type="image/png" sizes="16x16" href="icons/favicon-16.png">
-<link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
+<html lang="ar" dir="rtl"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>عند قدمي يسوع — تنزيل محمي</title>
+<style>body{font-family:Tahoma,Arial,sans-serif;background:#fcfaf7;color:#1c2430;margin:0;padding:24px}
+.card{max-width:820px;margin:24px auto;background:#fff;border:1px solid #ddd;border-radius:16px;padding:24px}
+h1{color:#0b2440}label{display:block;font-weight:700;margin:14px 0 6px}
+input{width:100%;padding:12px;border:1.5px solid #ccc;border-radius:12px;font-size:1.05rem;box-sizing:border-box}
+button{background:#0b2440;color:#fff;border:0;border-radius:12px;padding:12px 22px;font-size:1.05rem;font-weight:700;cursor:pointer;margin-top:16px}
+.err{color:#b3261e}.security{background:#f6ecd2;border:1.5px solid #e8b93c;border-radius:12px;padding:12px}
+img{border-radius:50%}
+.hidden{display:none}
+p.sub{color:#444;line-height:1.8}
+.ok{color:#146c2e}
+button.secondary{background:#fff;color:#0b2440;border:1.5px solid #0b2440}
+button:disabled{opacity:.55;cursor:wait}
+.updateBtn{width:100%;padding:17px;font-size:20px;background:#e8b93c;color:#0b2440}
+#updateStatus{min-height:24px;margin-top:8px;font-size:15px;line-height:1.8;color:#7a5b00}
+#msg{min-height:24px;line-height:1.8}</style></head><body>
+<div class="card">
+<h1>عند قدمي يسوع</h1>
+<p>الكنيسة المعمدانية الإنجيلية في حمص، باب السباع<br><b>الإصدار ١ · B.C.H · Baptist Church Holmes</b><br>نحو خدمة أفضل · فكرة Samuel Samaan</p>
+<p>صفحة Windows: من هنا تسجّل الدخول وتنزّل أحدث إصدار أندرويد محمي. على الحاسوب افتح التطبيق من متصفح Chrome بعد الدخول، أو نزّل النسخة لهاتفك من نفس الرابط.</p>
+<div class="security">محمي بموجب شفرة ورموز: هذا الرابط نفسه باقٍ كما هو، والتنزيل لا يعمل إلا بعد تسجيل الدخول برقم تعريفك ورمزك الشخصي، برابط موقّع مؤقت من مخزن خاص. أحدث إصدار يحل محل ما قبله تمامًا ويُثبَّت فوق القديم بلا فقدان بيانات.</div>
+  <button id="updateBtn" type="button" class="updateBtn">تحديث إلى أحدث إصدار</button>
+  <p class="sub">إذا الصفحة قديمة أو ما عم تتجدّد عندك، اضغط هذا الزر: بيمسح النسخة القديمة من المتصفح وبيحمّل أحدث إصدار من جديد، وروابطك الخاصة بتضل متل ما هي.</p>
+  <div id="updateStatus" role="status"></div>
+
+<section id="setupBox" class="hidden">
+<p class="sub" id="setupWelcome"></p>
+<label>اختر رمزك بنفسك (8 خانات على الأقل)<input id="setupPin" type="password" autocomplete="new-password" placeholder="رمز جديد تختاره أنت"></label>
+<label>اكتب الرمز نفسه مرة ثانية للتأكيد<input id="setupPin2" type="password" autocomplete="new-password" placeholder="الرمز نفسه مرة ثانية"></label>
+<button id="setupBtn" type="button">حفظ رمزي وإنشاء حسابي</button>
+<button id="setupBackBtn" type="button" class="secondary">رجوع لشاشة الدخول</button>
+<p class="sub">رمزك لا يصل إلى من أرسل لك الرابط ولا يعرفه أبدًا. هذا الرابط يعمل مرة واحدة فقط ثم ينتهي.</p>
+</section>
+<section id="loginBox">
+<label>رقم التعريف<input id="code" autocomplete="username"></label>
+<label>الرمز الشخصي<input id="pin" type="password" autocomplete="current-password"></label>
+<button id="dl" type="button">تسجيل الدخول وتنزيل أحدث إصدار</button>
+<p>نسيت رمزك؟ اطلب من الراعي رابط إعداد جديدًا لمرة واحدة تختار فيه رمزك بنفسك.</p>
+    <label for="setupEntry">رمز أو رابط الإعداد</label>
+    <input id="setupEntry" autocomplete="off" placeholder="الصق رابط الإعداد كاملًا أو الرمز وحده">
+    <button id="setupEntryBtn" type="button" class="secondary">متابعة برمز الإعداد</button>
+    <p class="sub">إذا وصلك رابط إعداد لمرة واحدة، الصقه هنا كاملًا أو الصق الرمز وحده، وبعدها بتختار رمزك الشخصي بنفسك.</p>
+</section>
+<p id="err" role="alert"></p>
+</div>
 <script>
+var API='https://ucswynbqdrugqgumtgrr.supabase.co/functions/v1/ajf-gateway';
+var setupToken=null;
+var setupAccountId='';
+function el(id){return document.getElementById(id)}
+function show(text,cls){var e=el('err');e.textContent=text||'';e.className=cls||''}
+async function call(action,body){var r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({action:action},body))});var d=await r.json().catch(function(){return null});if(!r.ok||!d||d.ok===false)throw new Error((d&&d.messageAr)||'تعذّر الاتصال بالخادم.');return d}
+function startSetup(token){
+ setupToken=token;
+ el('loginBox').classList.add('hidden');
+ show('جارٍ التحقق من رابط الإعداد…','');
+ call('setup-status',{setupToken:setupToken}).then(function(data){
+  setupAccountId=data.accountId||'';
+  el('setupWelcome').textContent='أهلًا '+data.displayName+'. رقم تعريفك '+data.accountId+'. اختر رمزك الشخصي بنفسك الآن، فبه ستدخل التطبيق بعد تنزيله.';
+  el('setupEntry').value='';
+  el('setupBox').classList.remove('hidden');
+  show('','');
+ }).catch(function(e){
+  setupToken=null;
+  el('loginBox').classList.remove('hidden');
+  show(e.message||'رابط الإعداد غير صالح.','err');
+ });
+}
 (function(){
+ var token='';
+ try{token=new URLSearchParams(location.search).get('setup')||''}catch(e){}
+ if(!token){var m=String(location.hash||'').match(/setup=([A-Za-z0-9_-]+)/);if(m)token=m[1]}
+ if(!token)return;
  try{
-  var saved=JSON.parse(localStorage.getItem('at-jesus-feet-appearance-v33')||'{}');
-  var palettes=['classic','olive','burgundy','teal','purple','blackgold','burgundywhite'];
-  var mode=saved&&saved.mode==='dark'?'dark':'light';
-  document.documentElement.dataset.theme=mode;
-  document.documentElement.dataset.palette=palettes.indexOf(saved&&saved.palette)>=0?saved.palette:'classic';
-  document.documentElement.style.colorScheme=mode;
-  var colors={classic:'#0b2440',olive:'#23402f',burgundy:'#4a1630',teal:'#073f45',purple:'#34235c',blackgold:'#090705',burgundywhite:'#430b1b'};
-  var meta=document.querySelector('meta[name="theme-color"]');
-  if(meta)meta.setAttribute('content',colors[document.documentElement.dataset.palette]);
+  var url=new URL(location.href);
+  url.searchParams.delete('setup');
+  if(/setup=/.test(url.hash))url.hash='';
+  history.replaceState(null,'',url.pathname+url.search+url.hash);
  }catch(e){}
+ startSetup(token);
 })();
-</script>
-<link rel="stylesheet" href="styles.css?v=36">
-</head>
-<body>
-<header id="topbar"></header>
-<main id="app"></main>
-<nav id="bottomnav"></nav>
-<script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
-<script src="app.js?v=36"></script>
-</body>
-</html>
+el('setupBtn').addEventListener('click',async function(){
+ var pin=el('setupPin').value,pin2=el('setupPin2').value;
+ if(!setupToken){show('رابط الإعداد لم يعد صالحًا. اطلب رابطًا جديدًا من الراعي.','err');return}
+ if(pin.length<8){show('اختر رمزًا من 8 خانات على الأقل.','err');return}
+ if(/^(.)\1+$/.test(pin)||pin==='12345678'){show('هذا رمز سهل ومعروف، اختر غيره.','err');return}
+ if(pin!==pin2){show('الرمزان غير متطابقين. اكتبهما من جديد بهدوء.','err');return}
+ var btn=this;btn.disabled=true;show('جارٍ حفظ رمزك…','');
+ try{
+  var data=await call('setup-complete',{setupToken:setupToken,pin:pin});
+  setupToken=null;
+  el('setupPin').value='';el('setupPin2').value='';
+  el('setupBox').classList.add('hidden');
+  el('loginBox').classList.remove('hidden');
+  el('code').value=(data.account&&data.account.id)||setupAccountId;
+  el('pin').value='';
+  show((data.messageAr||'تم إنشاء حسابك وحفظ رمزك.')+' هلق اكتب رمزك واضغط «تسجيل الدخول وتنزيل أحدث إصدار».','ok');
+  el('pin').focus();
+ }catch(e){show(e.message||'تعذّر إتمام الإعداد.','err')}
+ finally{btn.disabled=false}
+});
+el('dl').addEventListener('click',async function(){
+ var code=el('code').value.trim(),pin=el('pin').value;
+ if(!code||!pin){show('اكتب رقم التعريف والرمز أولًا، فالتنزيل محمي وما بيشتغل قبل الدخول.','err');return}
+ var btn=this;btn.disabled=true;show('جارٍ تسجيل الدخول وتجهيز رابط تنزيل محمي مؤقت…','');
+ try{
+  var login=await call('login',{accountId:code,pin:pin});
+  var out=await call('download-url',{sessionToken:login.sessionToken});
+  await call('logout',{sessionToken:login.sessionToken}).catch(function(){});
+  show('تم الدخول وبدأ التنزيل. ثبّت أحدث إصدار فوق القديم بلا فقدان بيانات.','ok');
+  location.href=out.url;
+ }catch(e){show(e.message||'تعذّر الدخول الآن.','err')}
+ finally{btn.disabled=false}
+});
+['pin','code'].forEach(function(id){el(id).addEventListener('keydown',function(e){if(e.key==='Enter')el('dl').click()})});
+/* زر «تحديث إلى أحدث إصدار» وحقل «رمز أو رابط الإعداد»:
+   التحديث يلغي تسجيل كل Service Workers ويمسح كل Cache Storage ثم يعيد
+   التحميل مع معامل v جديد لتجاوز الكاش، مع الحفاظ على ?church= ورابط
+   الإعداد (#setup= أو ?setup=) إن كان موجودًا أو محفوظًا في ذاكرة الصفحة. */
+function extractSetupToken(raw) {
+  var text = String(raw || '').trim();
+  if (!text) return '';
+  var m = text.match(/[#?&]setup=([A-Za-z0-9_%-]+)/);
+  if (m) { try { return decodeURIComponent(m[1]); } catch (e) { return m[1]; } }
+  if (/^[A-Za-z0-9_-]{16,}$/.test(text)) return text;
+  return null;
+}
+function extractChurchSlug(raw) {
+  var m = String(raw || '').match(/[#?&]church=([A-Za-z0-9-]+)/);
+  return m ? m[1] : '';
+}
+function freshUrl() {
+  var url;
+  try { url = new URL(location.href); } catch (e) { return location.href; }
+  url.searchParams.set('v', String(Date.now()));
+  if (setupToken) {
+    var inSearch = url.searchParams.get('setup');
+    var inHash = /[#&]setup=/.test(url.hash || '');
+    if (!inSearch && !inHash) { url.searchParams.set('setup', setupToken); }
+  }
+  return url.toString();
+}
+function swallow(p) { return Promise.resolve(p).catch(function () {}); }
+document.getElementById('updateBtn').addEventListener('click', function () {
+  var btn = this;
+  var st = document.getElementById('updateStatus');
+  btn.disabled = true;
+  st.textContent = 'جارٍ التحديث… عم نمسح النسخة القديمة من المتصفح ونحمّل أحدث إصدار، لحظة بس.';
+  var jobs = [];
+  try {
+    if ('serviceWorker' in navigator && navigator.serviceWorker.getRegistrations) {
+      jobs.push(swallow(navigator.serviceWorker.getRegistrations().then(function (regs) {
+        return Promise.all(regs.map(function (r) {
+          try { return swallow(r.unregister()); } catch (e) { return Promise.resolve(); }
+        }));
+      })));
+    }
+  } catch (e) {}
+  try {
+    if (window.caches && caches.keys) {
+      jobs.push(swallow(caches.keys().then(function (keys) {
+        return Promise.all(keys.map(function (k) {
+          try { return swallow(caches.delete(k)); } catch (e) { return Promise.resolve(); }
+        }));
+      })));
+    }
+  } catch (e) {}
+  Promise.all(jobs).then(function () {
+    st.textContent = 'تم مسح النسخة القديمة. عم نعيد تحميل الصفحة هلق بأحدث إصدار…';
+    location.replace(freshUrl());
+  });
+});
+document.getElementById('setupEntryBtn').addEventListener('click', function () {
+  var raw = document.getElementById('setupEntry').value;
+  var token = extractSetupToken(raw);
+  if (token === '') {
+    show('الصق رابط الإعداد أو الرمز أولًا، وبعدها اضغط «متابعة برمز الإعداد».', 'err');
+    document.getElementById('setupEntry').focus();
+    return;
+  }
+  if (!token) {
+    show('هذا مو رابط إعداد صحيح ولا رمز صحيح. تأكد إنك نسخته كاملًا متل ما وصلك، وحاول مرة ثانية.', 'err');
+    return;
+  }
+  var slugFromLink = extractChurchSlug(raw);
+  
+  show('جارٍ التحقق من رمز الإعداد…', '');
+  startSetup(token);
+});
+document.getElementById('setupEntry').addEventListener('keydown', function (e) {
+  if (e.key === 'Enter') document.getElementById('setupEntryBtn').click();
+});
+document.getElementById('setupBackBtn').addEventListener('click', function () {
+  setupToken = null;
+  document.getElementById('setupPin').value = '';
+  document.getElementById('setupPin2').value = '';
+  document.getElementById('setupBox').classList.add('hidden');
+  document.getElementById('loginBox').classList.remove('hidden');
+  show('رجعت لشاشة الدخول. رابط الإعداد ما انستعمل، وبيضل شغال لينتهي وقته.', '');
+});
+
+</script></body></html>
